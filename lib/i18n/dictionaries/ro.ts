@@ -145,7 +145,33 @@ export const ro: Dictionary = {
   contact: {
     eyebrow: "Contactează-ne",
     titleLines: ["Hai să creăm", "ceva", "de neuitat."],
-    subtitle: "Ai un proiect în minte? Scrie-ne un email sau sună-ne.",
+    subtitle:
+      "Proiectăm și dezvoltăm site-uri rapide și memorabile pentru branduri care vor să iasă în evidență. Spune-ne la ce lucrezi și îți răspundem în cel mult o zi.",
+    cta: "Începe un proiect",
+    mailSubject: "Proiect nou",
+    mailBody:
+      "Bună, LinkHaus,\n\nNume / companie:\nDe ce ai nevoie:\nTermen:\nBuget estimativ:\nSite-ul actual (dacă există):\n\nMulțumesc!",
+    via: {
+      label: "Trimite brief-ul prin",
+      gmail: "Gmail",
+      outlook: "Outlook",
+      app: "Aplicația de email",
+      copy: "Copiază adresa de email",
+    },
+    card: {
+      email: "Email",
+      copy: "Copiază",
+      copied: "Copiat",
+      copyLabel: "Copiază adresa de email",
+      phone: "Telefon",
+      whatsapp: "WhatsApp",
+      localTime: "Ora la studio",
+      open: "Suntem în studio acum",
+      closed: "În afara programului · răspundem dimineață",
+      location: "România",
+      response: "Timp de răspuns",
+      responseValue: "În maximum 24 de ore",
+    },
     availability: "Disponibili pentru proiecte selectate",
   },
   footer: {

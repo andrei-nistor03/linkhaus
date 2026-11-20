@@ -102,14 +102,16 @@ const fragmentShader =  `
     float core = smoothstep(0.35, 1.0, cloud) * (0.55 + n * 0.45);
 
     vec3 col = paper;
-    col = mix(col, lilac, cloud * 0.95);
-    col = mix(col, violet, cloud * 0.55);
-    col = mix(col, deepViolet, core * 0.45);
-    col = mix(col, violet, 0.05 * n);
+    // Kept soft so the smoke sits behind the contact card as atmosphere
+    // rather than competing with it.
+    col = mix(col, lilac, cloud * 0.55);
+    col = mix(col, violet, cloud * 0.22);
+    col = mix(col, deepViolet, core * 0.16);
+    col = mix(col, violet, 0.03 * n);
 
     vec2 pUv = uPointer * vec2(uAspect, 1.0) * 0.5;
     float pd = length(uv - pUv);
-    float pointerGlow = smoothstep(0.55, 0.0, pd) * (0.12 + uHover * 0.3);
+    float pointerGlow = smoothstep(0.55, 0.0, pd) * (0.07 + uHover * 0.14);
     col = mix(col, violet, pointerGlow);
 
     col = mix(paper, col, clamp(uIntensity, 0.0, 1.0));

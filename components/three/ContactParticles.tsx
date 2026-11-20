@@ -117,7 +117,7 @@ export default function ContactParticles({ count }: ContactParticlesProps) {
         depthWrite={false}
         toneMapped={false}
         // Normal blending: additive dots vanish against the paper backdrop.
-        opacity={0.5}
+        opacity={0.3}
       />
     </points>
   );

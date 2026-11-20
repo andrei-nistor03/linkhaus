@@ -147,7 +147,33 @@ export const en = {
   contact: {
     eyebrow: "Get In Touch",
     titleLines: ["Let's build", "something", "unforgettable."],
-    subtitle: "Have a project in mind? Email us or give us a call.",
+    subtitle:
+      "We design and build fast, distinctive websites for brands that want to stand out. Tell us what you're working on and we'll get back to you within a day.",
+    cta: "Start a project",
+    mailSubject: "New project enquiry",
+    mailBody:
+      "Hi LinkHaus,\n\nName / company:\nWhat you need:\nTimeline:\nBudget range:\nCurrent website (if any):\n\nThanks!",
+    via: {
+      label: "Send your brief via",
+      gmail: "Gmail",
+      outlook: "Outlook",
+      app: "Default mail app",
+      copy: "Copy email address",
+    },
+    card: {
+      email: "Email",
+      copy: "Copy",
+      copied: "Copied",
+      copyLabel: "Copy email address",
+      phone: "Phone",
+      whatsapp: "WhatsApp",
+      localTime: "Our studio time",
+      open: "In the studio now",
+      closed: "Off hours · we reply next morning",
+      location: "Romania",
+      response: "Response time",
+      responseValue: "Within 24 hours",
+    },
     availability: "Available for select projects",
   },
   footer: {
