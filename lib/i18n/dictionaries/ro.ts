@@ -168,6 +168,7 @@ export const ro: Dictionary = {
       localTime: "Ora la studio",
       open: "Suntem în studio acum",
       closed: "În afara programului · răspundem dimineață",
+      weekend: "Weekend · răspundem luni dimineață",
       location: "România",
       response: "Timp de răspuns",
       responseValue: "În maximum 24 de ore",

@@ -38,11 +38,24 @@ const CONTENT_FADE_FROM = 0.82;
 const TITLE_SIZE =
   "text-[clamp(2.6rem,min(12vw,8.5vh),4.5rem)] sm:text-[clamp(2.4rem,min(7vw,13vh),8rem)]";
 
+// Phones whose screen is too short for the full stack: these variants
+// tighten spacing so the contact window still fits one screen. Very short
+// phones (max-height 620px) also drop the pitch paragraph.
+// SHORT  = [@media(max-width:639px)_and_(max-height:740px)]
+// TINY   = [@media(max-width:639px)_and_(max-height:620px)]
 const LABEL = "font-mono-label text-[0.68rem] text-ink/80 sm:text-[0.76rem]";
-const VALUE =
-  "font-display font-bold text-ink [font-variation-settings:'wght'_700,'CNTR'_0] text-[1.6rem] leading-none sm:text-[clamp(1.75rem,2.15vw,2.35rem)]";
+const VALUE_BASE =
+  "font-display font-bold text-ink [font-variation-settings:'wght'_700,'CNTR'_0] leading-none sm:text-[clamp(1.75rem,2.15vw,2.35rem)]";
+const VALUE = `${VALUE_BASE} text-[1.6rem]`;
+// The address is ~10.2em wide in Thunder; on phones it scales with the
+// viewport so it fits beside the copy chip instead of truncating.
+const EMAIL_VALUE = `${VALUE_BASE} text-[min(1.6rem,calc((100vw-9.5rem)/10.5))]`;
+const TILE =
+  "rounded-[1.15rem] bg-paper/80 px-4 py-3.5 sm:px-6 sm:py-5 [@media(max-width:639px)_and_(max-height:740px)]:py-3";
+const TILE_ROW =
+  "mt-2.5 flex min-w-0 items-center justify-center gap-3 sm:justify-between [@media(max-width:639px)_and_(max-height:740px)]:mt-1.5";
 const CHIP =
-  "group/chip relative isolate flex shrink-0 items-center gap-1.5 overflow-hidden rounded-full px-4 py-2.5 font-mono-label text-[0.66rem] text-ink ring-1 ring-inset ring-ink/30 transition-[color,transform] duration-300 ease-art active:scale-[0.96] sm:hover:text-paper";
+  "group/chip relative isolate flex shrink-0 items-center gap-1.5 overflow-hidden rounded-full px-4 py-2.5 [@media(max-width:639px)_and_(max-height:740px)]:py-2 font-mono-label text-[0.66rem] text-ink ring-1 ring-inset ring-ink/30 transition-[color,transform] duration-300 ease-art active:scale-[0.96] sm:hover:text-paper";
 const CHIP_FILL =
   "absolute inset-0 -z-10 bg-ink [clip-path:inset(100%_0_0_0)] [transition:clip-path_420ms_cubic-bezier(0.23,1,0.32,1)] sm:group-hover/chip:[clip-path:inset(0_0_0_0)]";
 const UNDERLINE =
@@ -416,10 +429,10 @@ export default function Contact() {
           style={{ willChange: "opacity, transform" }}
         >
           <div className="relative mx-auto flex h-full w-full max-w-[92rem] flex-col px-5 pb-5 pt-[5rem] sm:px-10 sm:pb-8 sm:pt-24 lg:px-16 lg:pb-10">
-            <div className="grid flex-1 content-center gap-6 sm:gap-10 lg:grid-cols-12 lg:items-center lg:gap-10">
+            <div className="grid flex-1 grid-cols-1 content-center gap-6 [@media(max-width:639px)_and_(max-height:740px)]:gap-4 sm:gap-10 lg:grid-cols-12 lg:items-center lg:gap-10">
               {/* Left: the full headline and the pitch. */}
-              <div className="text-center sm:text-left lg:col-span-7">
-                <div ref={topRef} className="mb-4 sm:mb-6">
+              <div className="min-w-0 text-center sm:text-left lg:col-span-7">
+                <div ref={topRef} className="mb-4 [@media(max-width:639px)_and_(max-height:740px)]:mb-3 sm:mb-6">
                   <p className="inline-flex items-center gap-2 rounded-full bg-surface/85 px-4 py-2 font-mono-label text-[0.66rem] text-ink shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_6px_20px_-10px_rgba(60,35,130,0.25)] sm:text-[0.74rem]">
                     <span className="h-1.5 w-1.5 rounded-full bg-accent-violet" aria-hidden="true" />
                     <WaveLabel text={c.eyebrow} reducedMotion={reducedMotion} />
@@ -430,7 +443,7 @@ export default function Contact() {
                 </h2>
                 <p
                   ref={subtitleRef}
-                  className="mx-auto mt-4 max-w-xl text-pretty text-[1.02rem] font-medium leading-relaxed text-ink sm:mx-0 sm:mt-7 sm:text-xl lg:text-[clamp(1.2rem,1.45vw,1.45rem)]"
+                  className="mx-auto mt-4 max-w-xl text-pretty text-[1.02rem] font-medium leading-relaxed text-ink [@media(max-width:639px)_and_(max-height:740px)]:mt-3 [@media(max-width:639px)_and_(max-height:740px)]:text-[0.95rem] [@media(max-width:639px)_and_(max-height:740px)]:leading-snug [@media(max-width:639px)_and_(max-height:620px)]:hidden sm:mx-0 sm:mt-7 sm:text-xl lg:text-[clamp(1.2rem,1.45vw,1.45rem)]"
                 >
                   {c.subtitle}
                 </p>
@@ -438,13 +451,14 @@ export default function Contact() {
 
               {/* Right: the contact window. A white core seated in a soft
                   tray, with the CTA docked at its foot. */}
-              <div className="flex flex-col gap-4 sm:gap-6 lg:col-span-5 lg:col-start-8">
+              <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-5 lg:col-start-8">
               <StudioClock
                 ref={clockRef}
                 label={c.card.localTime}
                 location={c.card.location}
                 openLabel={c.card.open}
                 closedLabel={c.card.closed}
+                weekendLabel={c.card.weekend}
               />
               <div
                 ref={windowRef}
@@ -462,24 +476,25 @@ export default function Contact() {
                   </div>
 
                   <div className="flex flex-col gap-1.5 p-1.5 sm:gap-2 sm:p-3">
-                    <div data-tile className="rounded-[1.15rem] bg-paper/80 px-4 py-3.5 sm:px-6 sm:py-5">
+                    <div data-tile className={TILE}>
                       <p className={`text-center sm:text-left ${LABEL}`}>{c.card.email}</p>
-                      <div className="mt-2.5 flex min-w-0 items-center justify-center gap-3 sm:justify-between">
-                        <a href={`mailto:${EMAIL}`} data-cursor="link" className={`group/val relative min-w-0 truncate lowercase ${VALUE}`}>
+                      <div className={TILE_ROW}>
+                        <a href={`mailto:${EMAIL}`} data-cursor="link" className={`group/val relative min-w-0 truncate lowercase ${EMAIL_VALUE}`}>
                           {EMAIL}
                           <span className={UNDERLINE} />
                         </a>
-                        <button type="button" onClick={copyEmail} aria-label={c.card.copyLabel} data-cursor="link" className={CHIP}>
+                        {/* Icon-only on phones so the address keeps the row. */}
+                        <button type="button" onClick={copyEmail} aria-label={c.card.copyLabel} data-cursor="link" className={`${CHIP} max-sm:px-3`}>
                           <span className={CHIP_FILL} aria-hidden="true" />
                           <CopyGlyph done={copied} />
-                          <span aria-live="polite">{copied ? c.card.copied : c.card.copy}</span>
+                          <span aria-live="polite" className="max-sm:sr-only">{copied ? c.card.copied : c.card.copy}</span>
                         </button>
                       </div>
                     </div>
 
-                    <div data-tile className="rounded-[1.15rem] bg-paper/80 px-4 py-3.5 sm:px-6 sm:py-5">
+                    <div data-tile className={TILE}>
                       <p className={`text-center sm:text-left ${LABEL}`}>{c.card.phone}</p>
-                      <div className="mt-2.5 flex min-w-0 items-center justify-center gap-3 sm:justify-between">
+                      <div className={TILE_ROW}>
                         <a href={`tel:${PHONE_HREF}`} data-cursor="link" className={`group/val relative whitespace-nowrap ${VALUE}`}>
                           {PHONE_DISPLAY}
                           <span className={UNDERLINE} />
@@ -494,7 +509,8 @@ export default function Contact() {
                       </div>
                     </div>
 
-                    <div data-tile className="flex flex-col items-center gap-2.5 rounded-[1.15rem] sm:flex-row sm:justify-between sm:gap-3 bg-paper/80 px-4 py-3.5 sm:px-6 sm:py-5">
+                    {/* Hidden on phones: the pitch above already promises a reply within a day. */}
+                    <div data-tile className={`hidden items-center sm:flex sm:justify-between sm:gap-3 ${TILE}`}>
                       <p className={LABEL}>{c.card.response}</p>
                       <p className={VALUE}>{toDisplayGlyphs(c.card.responseValue)}</p>
                     </div>
@@ -610,12 +626,14 @@ function StudioClock({
   location,
   openLabel,
   closedLabel,
+  weekendLabel,
 }: {
   ref: React.Ref<HTMLDivElement>;
   label: string;
   location: string;
   openLabel: string;
   closedLabel: string;
+  weekendLabel: string;
 }) {
   const clock = useStudioClock();
   return (
@@ -633,7 +651,7 @@ function StudioClock({
             {clock?.time ?? "--:--"}
           </span>
         </p>
-        <p className="flex h-4 items-center justify-center gap-2 font-mono-label sm:mt-1.5 sm:justify-end text-[0.62rem] text-ink/85 sm:text-[0.72rem]">
+        <p className="flex min-h-4 items-center justify-center gap-2 text-center font-mono-label sm:mt-1.5 sm:justify-end text-[0.62rem] text-ink/85 sm:text-[0.72rem]">
           {clock && (
             <>
               <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
@@ -642,7 +660,7 @@ function StudioClock({
                 )}
                 <span className={`relative h-1.5 w-1.5 rounded-full ${clock.open ? "bg-accent-violet" : "bg-ink/40"}`} />
               </span>
-              {clock.open ? openLabel : closedLabel}
+              {clock.open ? openLabel : clock.weekend ? weekendLabel : closedLabel}
             </>
           )}
         </p>
@@ -654,7 +672,16 @@ function StudioClock({
   );
 }
 
-type StudioClock = { h: number; m: number; s: number; time: string; offset: string; open: boolean };
+type StudioClock = {
+  h: number;
+  m: number;
+  s: number;
+  time: string;
+  offset: string;
+  open: boolean;
+  /** Next reply is Monday: Saturday, Sunday, or Friday after closing. */
+  weekend: boolean;
+};
 
 /** Minimal analog face showing the studio's time. Hands tick each second. */
 function ClockFace({ clock, className }: { clock: StudioClock | null; className?: string }) {
@@ -732,7 +759,8 @@ function useStudioClock() {
       const h = Number(get("hour"));
       const m = Number(get("minute"));
       const s = Number(get("second"));
-      const weekend = get("weekday") === "Sat" || get("weekday") === "Sun";
+      const day = get("weekday");
+      const weekend = day === "Sat" || day === "Sun";
       setValue({
         h,
         m,
@@ -740,6 +768,7 @@ function useStudioClock() {
         time: `${get("hour")}:${get("minute")}`,
         offset: get("timeZoneName"),
         open: !weekend && h >= STUDIO_OPEN_HOUR && h < STUDIO_CLOSE_HOUR,
+        weekend: weekend || (day === "Fri" && h >= STUDIO_CLOSE_HOUR),
       });
     };
     tick();

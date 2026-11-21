@@ -170,6 +170,7 @@ export const en = {
       localTime: "Our studio time",
       open: "In the studio now",
       closed: "Off hours · we reply next morning",
+      weekend: "Weekend · we reply Monday morning",
       location: "Romania",
       response: "Response time",
       responseValue: "Within 24 hours",
