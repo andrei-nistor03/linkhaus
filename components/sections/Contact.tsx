@@ -40,7 +40,7 @@ const TITLE_SIZE =
 
 // Phones whose screen is too short for the full stack: these variants
 // tighten spacing so the contact window still fits one screen. Very short
-// phones (max-height 620px) also drop the pitch paragraph.
+// phones (max-height 620px) also drop the studio-status line.
 // SHORT  = [@media(max-width:639px)_and_(max-height:740px)]
 // TINY   = [@media(max-width:639px)_and_(max-height:620px)]
 const LABEL = "font-mono-label text-[0.68rem] text-ink/80 sm:text-[0.76rem]";
@@ -121,6 +121,69 @@ export default function Contact() {
       contactState.hoverBoostTarget = 0;
     };
   }, [reducedMotion]);
+
+  // Phones: the pitch is locked to exactly three lines. A hidden copy of the
+  // paragraph (same classes, same width, unsplit text) is measured to find
+  // the largest font size that still wraps to three lines, and the result is
+  // applied inline. Declared before the intro effect so its fonts.ready
+  // callback runs first and SplitText splits the already-fitted text.
+  const subtitleText = dict.contact.subtitle;
+  useEffect(() => {
+    const p = subtitleRef.current;
+    if (!p) return;
+    const mq = window.matchMedia("(max-width: 639px)");
+    let cancelled = false;
+
+    // Runs synchronously from every trigger: SplitText (autoSplit) re-splits
+    // the pitch on font loads and width changes, and its listeners fire after
+    // these (registered earlier / resize precedes ResizeObserver), so the
+    // lines are always cut at the fitted size.
+    const fit = () => {
+      if (cancelled) return;
+      if (!mq.matches) {
+        p.style.fontSize = "";
+        return;
+      }
+      const width = p.clientWidth;
+      if (!width || !p.parentElement) return;
+
+      const probe = document.createElement("p");
+      probe.className = p.className;
+      probe.setAttribute("aria-hidden", "true");
+      // Measured 4% narrower: SplitText's per-word wrappers lay out a hair
+      // wider than plain text, which would tip a size fitted to the exact
+      // edge into a fourth line.
+      probe.style.cssText = `position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;margin:0;max-width:none;width:${width * 0.96}px`;
+      probe.textContent = subtitleText;
+      p.parentElement.appendChild(probe);
+
+      const lineCount = (size: number) => {
+        probe.style.fontSize = `${size}px`;
+        const lh = parseFloat(getComputedStyle(probe).lineHeight) || size * 1.5;
+        return Math.round(probe.offsetHeight / lh);
+      };
+      let lo = 9;
+      let hi = 22;
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2;
+        if (lineCount(mid) <= 3) lo = mid;
+        else hi = mid;
+      }
+      probe.remove();
+      p.style.fontSize = `${Math.floor(lo * 10) / 10}px`;
+    };
+    fit();
+    document.fonts?.ready.then(fit);
+    document.fonts?.addEventListener("loadingdone", fit);
+    window.addEventListener("resize", fit);
+    mq.addEventListener("change", fit);
+    return () => {
+      cancelled = true;
+      document.fonts?.removeEventListener("loadingdone", fit);
+      window.removeEventListener("resize", fit);
+      mq.removeEventListener("change", fit);
+    };
+  }, [subtitleText]);
 
   // Intro choreography: top bar, headline lines rising out of their masks,
   // the pitch line by line, then the contact window and its tiles.
@@ -443,7 +506,7 @@ export default function Contact() {
                 </h2>
                 <p
                   ref={subtitleRef}
-                  className="mx-auto mt-4 max-w-xl text-pretty text-[1.02rem] font-medium leading-relaxed text-ink [@media(max-width:639px)_and_(max-height:740px)]:mt-3 [@media(max-width:639px)_and_(max-height:740px)]:text-[0.95rem] [@media(max-width:639px)_and_(max-height:740px)]:leading-snug [@media(max-width:639px)_and_(max-height:620px)]:hidden sm:mx-0 sm:mt-7 sm:text-xl lg:text-[clamp(1.2rem,1.45vw,1.45rem)]"
+                  className="mx-auto mt-4 max-w-xl text-pretty text-[1.02rem] font-medium leading-relaxed text-ink [@media(max-width:639px)_and_(max-height:740px)]:mt-3 [@media(max-width:639px)_and_(max-height:740px)]:leading-snug sm:mx-0 sm:mt-7 sm:text-xl lg:text-[clamp(1.2rem,1.45vw,1.45rem)]"
                 >
                   {c.subtitle}
                 </p>
@@ -637,7 +700,7 @@ function StudioClock({
 }) {
   const clock = useStudioClock();
   return (
-    <div ref={ref} className="flex items-center justify-center gap-3.5 px-1 sm:justify-end sm:gap-5">
+    <div ref={ref} className="flex items-center justify-center gap-3.5 px-1 sm:justify-end sm:gap-5 [@media(max-width:639px)_and_(max-height:620px)]:hidden">
       {/* Phones keep only the availability line; the label, digital time and
           face show from sm up. */}
       <div className="text-center leading-tight sm:text-right">
