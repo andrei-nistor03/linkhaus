@@ -68,18 +68,18 @@ export default function Hero() {
         0,
       )
         .to(fadeRef.current, { opacity: 1, ease: "none", duration: 0.5 }, 0.6)
-        // The cue tracks the whole hero scroll, then fades out over the last
-        // stretch so it's gone by the time the next section arrives.
+        // The cue tracks the hero scroll, then fades out before the next
+        // section's title rises through its spot.
         .fromTo(
           scrollCueFillRef.current,
           { scaleX: 0 },
-          { scaleX: 1, ease: "none", duration: 1.1 },
+          { scaleX: 1, ease: "none", duration: 0.9 },
           0,
         )
         .to(
           scrollCueInnerRef.current,
           { opacity: 0, y: 12, ease: "none", duration: 0.1 },
-          1.0,
+          0.9,
         );
 
       if (!introDoneRef.current) gsap.set(scrollCueRef.current, { opacity: 0 });

@@ -1,5 +1,3 @@
-export const GRID_LINE_COLOR = "#dedad0";
-export const GRID_MAJOR_COLOR = "#c9c4b6";
 export const GRID_MAJOR_RATIO = 4;
 
 export function hexToRgba(hex: string, alpha: number) {

@@ -23,31 +23,41 @@ export const en = {
   },
   projects: {
     label: "Selected Work",
-    hoverHint: "Hover for preview",
     items: [
       {
         title: "Utopia",
+        type: "Brand website",
         description:
-          "Website for Utopia Fried Chicken, a bold red-and-yellow fast-food brand. A full menu with category filters (burgers, wings, buckets, deals) and a store locator, designed mobile-first.",
-        tags: ["WEB", "BRAND"],
+          "Mobile-first menu with category filters, store locator, interactive 3D effects and scroll-driven animations",
+        tags: ["Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Three.js"],
       },
       {
         title: "eCandidat",
+        type: "Full-stack recruitment platform",
         description:
-          "Full-stack recruitment platform for eCandidat, built with Next.js, React and Node.js. Candidates build one profile and jobs come to them; companies post roles and get smart-matched candidates instead of mass applications.",
-        tags: ["WEB", "PRODUCT"],
+          "Designed and fully developed a full-stack recruitment platform with candidate and company roles: JWT authentication, session handling and route protection; dynamic candidate profiles; a Smart Search system based on multi-criteria filtering and compatibility scoring; deployment on Vercel with custom domain and SSL",
+        tags: ["Next.js", "TypeScript", "Tailwind CSS", "Node.js", "Prisma ORM", "PostgreSQL"],
+      },
+      {
+        title: "Portfolio Website",
+        type: "Personal portfolio",
+        description:
+          "An editorial, motion-driven portfolio for a creative developer and data analyst. It combines bold kinetic typography, interactive 3D and one-click CV download to make him stand out to recruiters and clients.",
+        tags: ["Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Three.js"],
       },
       {
         title: "Cuib d'Arte",
+        type: "Concept website",
         description:
-          "Concept website for Cuib d'Arte, an art bar where art meets drinks and stories. It has a hand-crafted paper-and-typewriter look, an events feed, table reservations and a bilingual RO/EN interface.",
-        tags: ["WEB", "CONCEPT"],
+          "Art bar: paper-and-typewriter visual identity, events feed, table reservations, bilingual RO/EN",
+        tags: ["Concept", "Visual identity", "i18n"],
       },
       {
         title: "Nocturne",
+        type: "Concept website",
         description:
-          "Concept website for Nocturne Cocktail Club. A \"what do you feel like tonight?\" flavour picker recommends cocktails, alongside cinematic motion, 3D product shots and table reservations.",
-        tags: ["WEB", "CONCEPT"],
+          "Mood-based cocktail picker, cinematic motion, 3D product shots, reservations",
+        tags: ["Concept", "Motion", "3D"],
       },
     ],
   },

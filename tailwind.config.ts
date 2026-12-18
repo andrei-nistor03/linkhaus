@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import { SPLIT_QUERY } from "./lib/breakpoints";
 
 const config: Config = {
   content: [
@@ -8,6 +9,13 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      screens: {
+        // The projects section's side-by-side layout (lib/breakpoints.ts).
+        split: { raw: SPLIT_QUERY },
+        // Phones held sideways: side by side too, but very little height.
+        // Listed after `split` so its overrides win.
+        short: { raw: "(min-width: 640px) and (max-height: 599px)" },
+      },
       colors: {
         paper: "#f5f3ee",
         surface: "#ffffff",

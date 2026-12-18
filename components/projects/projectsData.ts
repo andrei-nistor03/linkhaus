@@ -4,19 +4,20 @@ export interface ProjectMeta {
   index: string;
   accent: string;
   year: string;
-  // Paths under /public. The thumbnail covers the panel face; the video
-  // crossfades in over it on hover (desktop) or when centered (touch).
+  // Paths under /public. The thumbnail covers the card; the video
+  // crossfades in over it while the card is the one closest to the center.
   thumbnail?: string;
   video?: string;
   // Lighter 960px / 480p versions used by the phone (vertical) layout.
   thumbnailMobile?: string;
   videoMobile?: string;
-  // Live site, opened in a new tab when the panel is clicked.
+  // Live site, opened in a new tab when the card is clicked.
   url?: string;
 }
 
 export interface ProjectCopy {
   title: string;
+  type: string;
   description: string;
   tags: string[];
 }
@@ -37,7 +38,7 @@ export const PROJECT_META: ProjectMeta[] = [
   {
     index: "02",
     accent: "#2b4bff",
-    year: "2026",
+    year: "2025",
     thumbnail: "/assets/ecandidat-thumbnail.webp",
     video: "/assets/ecandidat-portfolio.mp4",
     thumbnailMobile: "/assets/ecandidat-thumbnail-mobile.webp",
@@ -46,6 +47,15 @@ export const PROJECT_META: ProjectMeta[] = [
   },
   {
     index: "03",
+    accent: "#6c5ce7",
+    year: "2026",
+    thumbnail: "/assets/andrei-nistor-thumbnail.webp",
+    video: "/assets/andrei-nistor-portfolio-loop.mp4",
+    thumbnailMobile: "/assets/andrei-nistor-thumbnail-mobile.webp",
+    url: "https://andreinistor.vercel.app/",
+  },
+  {
+    index: "04",
     accent: "#a52a24",
     year: "2026",
     thumbnail: "/assets/cuib-darte-thumbnail.webp",
@@ -54,7 +64,7 @@ export const PROJECT_META: ProjectMeta[] = [
     videoMobile: "/assets/cuib-darte-portfolio-mobile.mp4",
   },
   {
-    index: "04",
+    index: "05",
     accent: "#c9a45c",
     year: "2026",
     thumbnail: "/assets/Nocturne_Thumbnail_Devices.webp",

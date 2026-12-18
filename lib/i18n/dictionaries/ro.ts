@@ -21,31 +21,41 @@ export const ro: Dictionary = {
   },
   projects: {
     label: "Proiecte selectate",
-    hoverHint: "Treci cu mouse-ul pentru previzualizare",
     items: [
       {
         title: "Utopia",
+        type: "Site de brand",
         description:
-          "Site pentru Utopia Fried Chicken, un brand de fast-food îndrăzneț, în roșu și galben. Meniu complet cu filtre pe categorii (burgeri, aripioare, bucket-uri, oferte) și localizator de restaurante, gândit mobile-first.",
-        tags: ["WEB", "BRAND"],
+          "Meniu mobile-first cu filtre pe categorii, localizator de restaurante, efecte 3D interactive și animații la scroll",
+        tags: ["Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Three.js"],
       },
       {
         title: "eCandidat",
+        type: "Platformă de recrutare full-stack",
         description:
-          "Platformă de recrutare full-stack pentru eCandidat, construită cu Next.js, React și Node.js. Candidații își fac un singur profil, iar joburile vin la ei; companiile publică posturi și primesc candidați potriviți automat, în loc de aplicări în masă.",
-        tags: ["WEB", "PRODUS"],
+          "Platformă de recrutare full-stack, proiectată și dezvoltată integral, cu roluri de candidat și companie: autentificare JWT, gestionarea sesiunilor și protecția rutelor; profiluri dinamice de candidat; un sistem Smart Search bazat pe filtrare multicriterială și scor de compatibilitate; publicare pe Vercel cu domeniu propriu și SSL",
+        tags: ["Next.js", "TypeScript", "Tailwind CSS", "Node.js", "Prisma ORM", "PostgreSQL"],
+      },
+      {
+        title: "Site de portofoliu",
+        type: "Portofoliu personal",
+        description:
+          "Un portofoliu editorial, construit în jurul mișcării, pentru un creative developer și analist de date. Combină tipografie cinetică îndrăzneață, 3D interactiv și descărcarea CV-ului dintr-un singur click, ca să iasă în evidență în fața recruiterilor și a clienților.",
+        tags: ["Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Three.js"],
       },
       {
         title: "Cuib d'Arte",
+        type: "Concept de site",
         description:
-          "Concept de site pentru Cuib d'Arte, un art bar unde arta se întâlnește cu băuturile și poveștile. Are un aspect lucrat manual, de hârtie și mașină de scris, un flux de evenimente, rezervări de mese și o interfață bilingvă RO/EN.",
-        tags: ["WEB", "CONCEPT"],
+          "Art bar: identitate vizuală de hârtie și mașină de scris, flux de evenimente, rezervări de mese, bilingv RO/EN",
+        tags: ["Concept", "Identitate vizuală", "i18n"],
       },
       {
         title: "Nocturne",
+        type: "Concept de site",
         description:
-          "Concept de site pentru Nocturne Cocktail Club. Un selector de arome „ce ai chef în seara asta?” recomandă cocktailuri, alături de animații cinematice, randări 3D de produs și rezervări de mese.",
-        tags: ["WEB", "CONCEPT"],
+          "Selector de cocktailuri în funcție de stare, animații cinematice, randări 3D de produs, rezervări",
+        tags: ["Concept", "Motion", "3D"],
       },
     ],
   },

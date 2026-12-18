@@ -1,22 +1,26 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { gsap, ScrollTrigger, registerGsap } from "@/lib/gsap";
 import { galleryState } from "@/lib/galleryState";
+import { lenisState } from "@/lib/lenisState";
 import { useMediaQuery, useReducedMotion } from "@/lib/useMediaQuery";
 import { usePauseOffscreen } from "@/lib/usePauseOffscreen";
 import { useDeferredMount } from "@/lib/useDeferredMount";
 import SceneErrorBoundary from "@/components/three/SceneErrorBoundary";
+import type { ColumnRect } from "@/components/three/GalleryScene";
 import WaveLabel from "@/components/ui/WaveLabel";
-import { PROJECT_META, localizeProjects } from "@/components/projects/projectsData";
+import { localizeProjects } from "@/components/projects/projectsData";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { toDisplayGlyphs } from "@/lib/i18n/displayGlyphs";
 import {
-  ENTRY_FADE_FRACTION,
-  GALLERY_SCROLL_TRIGGER_ID,
+  PROJECT_COUNT,
+  SECTION_HEIGHT_DESKTOP,
+  SECTION_HEIGHT_MOBILE,
   VERTICAL_QUERY,
-  galleryMetrics,
+  cardMetrics,
+  scrollForCard,
 } from "@/lib/galleryLayout";
 
 const loadGalleryScene = () => import("@/components/three/GalleryScene");
@@ -25,103 +29,152 @@ const GalleryScene = dynamic(loadGalleryScene, {
   loading: () => null,
 });
 
-const COUNT = PROJECT_META.length;
-
+const PAPER = "#f5f3ee";
+const pad = (n: number) => String(n).padStart(2, "0");
 const LABEL_COLOR = "rgba(13,13,13,0.8)";
-const RAIL_TRACK_COLOR = "rgba(13,13,13,0.1)";
-const RAIL_FILL_COLOR = "rgba(13,13,13,0.7)";
 
 const TITLE_SCALE_START = 3.2;
-const TITLE_SETTLE_FRACTION = 0.12;
+// Scroll over which the label shrinks from the middle of the screen into its
+// corner, as a fraction of the viewport height.
+const TITLE_SETTLE_VH = 0.42;
+// How settled the label has to be before the project text shows up.
+const TEXT_REVEAL_AT = 0.75;
 // Minimum breathing room kept on each side of the viewport so the huge
 // starting scale never crops the label off-screen on narrow devices.
 const TITLE_VIEWPORT_MARGIN = 20;
-// Same breakpoint the scene uses to switch the gallery from a horizontal
-// rail to a vertical stack, so the label and the layout flip together.
-const MOBILE_QUERY = VERTICAL_QUERY;
-
-// Scroll distance the pinned section consumes, as a percentage of the
-// viewport height. It's derived from the track length, so adding or
-// removing a project keeps the same travel-per-pixel feel, and the
-// vertical stack (panels spaced on their short edge, so a shorter track)
-// gets proportionally less scroll than the horizontal rail.
-const SCROLL_VH_PER_UNIT = 20.5;
-const scrollDistanceFor = (vertical: boolean) =>
-  Math.round((SCROLL_VH_PER_UNIT * galleryMetrics(vertical).trackLength) / 10) * 10;
-const SCROLL_DISTANCE = scrollDistanceFor(false);
-const MOBILE_SCROLL_DISTANCE = scrollDistanceFor(true);
-// On mobile the label settles centered under the navbar instead of its
-// desktop corner spot; this is the gap kept between the two.
-const MOBILE_LABEL_TOP_GAP = 18;
+// The label settles centered under the navbar; this is the gap kept between
+// the two.
+const LABEL_TOP_GAP = 18;
+// On phones and short screens, scroll over which it then fades out, relative
+// to the settle distance.
+const MOBILE_LABEL_FADE = 0.2;
+// While the stage rises in from the hero, the label fades in between these
+// two points: how far the stage's top still is from the top of the screen,
+// as a fraction of the viewport height.
+const LABEL_ARRIVE_FROM = 0.5;
+const LABEL_ARRIVE_TO = 0.1;
+// Elsewhere it stays until the first card scrolls up into it (the label sits
+// over the cards' column), fading between these points past the first card's
+// centered position, in card spacings.
+const LABEL_YIELD_FROM = 0.1;
+const LABEL_YIELD_TO = 0.4;
+const LABEL_LEAVES_QUERY = `${VERTICAL_QUERY}, (max-width: 1279px) and (max-height: 599px)`;
+// How far past the halfway point between two cards the scroll has to travel
+// before the text switches, so it doesn't flicker back and forth.
+const ACTIVE_HYSTERESIS = 0.08;
+// Room between the project text and the edge of the panel behind it.
+const panelPadding = () => Math.min(36, Math.max(14, window.innerWidth * 0.02));
+// Space kept between the glass panel and the cards, side by side.
+const cardGap = () => Math.min(48, Math.max(20, window.innerWidth * 0.022));
 
 export default function Projects() {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
-  const railFillRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLHeadingElement>(null);
-  const indexLabelRef = useRef<HTMLSpanElement>(null);
-  const topScrimRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
+  const isMobile = useMediaQuery(VERTICAL_QUERY);
+  const labelLeaves = useMediaQuery(LABEL_LEAVES_QUERY);
   const { dict } = useI18n();
   const projects = useMemo(() => localizeProjects(dict.projects.items), [dict]);
   usePauseOffscreen(wrapperRef);
-  const isMobile = useMediaQuery(MOBILE_QUERY);
-  const scrollDistance = isMobile ? MOBILE_SCROLL_DISTANCE : SCROLL_DISTANCE;
   const sceneMounted = useDeferredMount(pinRef, { preload: loadGalleryScene });
 
-  const centerOffset = useRef({ x: 0, y: 0 });
-  const settleOffset = useRef({ x: 0, y: 0 });
-  const scaleStart = useRef(TITLE_SCALE_START);
-  // Label's own layout metrics, relative to the pin container — stable
-  // regardless of scroll/pin state, only needs recomputing on resize.
-  const labelMetrics = useRef({ centerXInPin: 0, centerYInPin: 0, height: 0 });
-  const navElRef = useRef<HTMLElement | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const pitchRef = useRef(0);
+  const [column, setColumn] = useState<ColumnRect | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const articleRefs = useRef<(HTMLElement | null)[]>([]);
+  const activeRef = useRef(0);
+  activeRef.current = activeIndex;
+  const placePanelRef = useRef<(animate: boolean) => void>(() => {});
 
   useEffect(() => {
     registerGsap();
-    navElRef.current = document.querySelector("nav");
+    const nav = document.querySelector("nav");
 
-    function measureLabelCenterOffset() {
+    const centerOffset = { x: 0, y: 0 };
+    const settleOffset = { x: 0, y: 0 };
+    let scaleStart = TITLE_SCALE_START;
+    let labelHeight = 0;
+    let labelCenterY = 0;
+    let settleDistance = 1;
+
+    function measure() {
       const label = labelRef.current;
       const pin = pinRef.current;
-      if (!label || !pin) return;
+      const column = columnRef.current;
+      if (!label || !pin || !column) return;
+
+      pitchRef.current = cardMetrics(column.clientWidth, column.clientHeight).pitch;
+      const rect = {
+        left: column.offsetLeft,
+        top: column.offsetTop,
+        width: column.clientWidth,
+        height: column.clientHeight,
+      };
+      setColumn((prev) =>
+        prev &&
+        prev.left === rect.left &&
+        prev.top === rect.top &&
+        prev.width === rect.width &&
+        prev.height === rect.height
+          ? prev
+          : rect,
+      );
+      settleDistance = window.innerHeight * TITLE_SETTLE_VH;
+
       const prevTransform = label.style.transform;
       label.style.transform = "none";
       const labelRect = label.getBoundingClientRect();
       const pinRect = pin.getBoundingClientRect();
       label.style.transform = prevTransform;
-      const labelCenterXInPin = labelRect.left - pinRect.left + labelRect.width / 2;
-      const labelCenterYInPin = labelRect.top - pinRect.top + labelRect.height / 2;
-      labelMetrics.current = {
-        centerXInPin: labelCenterXInPin,
-        centerYInPin: labelCenterYInPin,
-        height: labelRect.height,
-      };
-      centerOffset.current = {
-        x: window.innerWidth / 2 - labelCenterXInPin,
-        y: window.innerHeight / 2 - labelCenterYInPin,
-      };
+      const labelCenterX = labelRect.left - pinRect.left + labelRect.width / 2;
+      labelCenterY = labelRect.top - pinRect.top + labelRect.height / 2;
+      labelHeight = labelRect.height;
+      centerOffset.x = window.innerWidth / 2 - labelCenterX;
+      centerOffset.y = window.innerHeight / 2 - labelCenterY;
 
       // Cap the zoomed-in start scale so the label always fits inside the
       // viewport width on narrow screens instead of cropping off-screen.
       const safeWidth = window.innerWidth - TITLE_VIEWPORT_MARGIN * 2;
       const maxScale = labelRect.width > 0 ? safeWidth / labelRect.width : TITLE_SCALE_START;
-      scaleStart.current = Math.max(1, Math.min(TITLE_SCALE_START, maxScale));
+      scaleStart = Math.max(1, Math.min(TITLE_SCALE_START, maxScale));
 
-      // Desktop settles into its natural (corner) flow position, i.e. no
-      // offset. Mobile's target (centered under the navbar) depends on the
-      // navbar's live position/height, which changes as it scrolls into
-      // its "pill" state — that part is recomputed every frame in onTick.
-      settleOffset.current.x = isMobile ? window.innerWidth / 2 - labelCenterXInPin : 0;
-      if (!isMobile) settleOffset.current.y = 0;
+      // Settles centered under the navbar, straight up from the middle of the
+      // screen. The navbar moves, so its y is recomputed every frame in onTick.
+      settleOffset.x = centerOffset.x;
+      settleOffset.y = 0;
     }
-    measureLabelCenterOffset();
-    window.addEventListener("resize", measureLabelCenterOffset);
+    measure();
+    window.addEventListener("resize", measure);
+    // The label's size changes once the display font swaps in.
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) measure();
+    });
 
     // onTick below only needs to run while the section is on screen.
     let inView = false;
 
     const ctx = gsap.context(() => {
+      const stuck = ScrollTrigger.create({
+        trigger: wrapperRef.current,
+        start: "top top",
+        // CSS sticky does the pinning (see Hero.tsx); the range is exactly
+        // how long the stage stays stuck.
+        end: () =>
+          `+=${Math.max(1, wrapperRef.current!.offsetHeight - pinRef.current!.offsetHeight)}`,
+        invalidateOnRefresh: true,
+      });
+
+      // No scrub: the cards have to move exactly with the page, like any other
+      // content. Lenis already smooths the wheel.
+      const sync = () => {
+        galleryState.scrollRange = stuck.end - stuck.start;
+        galleryState.scroll = stuck.scroll() - stuck.start;
+      };
       ScrollTrigger.create({
         trigger: wrapperRef.current,
         start: "top bottom",
@@ -129,28 +182,8 @@ export default function Projects() {
         onToggle: (self) => {
           inView = self.isActive;
         },
-      });
-      gsap.timeline({
-        scrollTrigger: {
-          id: GALLERY_SCROLL_TRIGGER_ID,
-          trigger: wrapperRef.current,
-          start: "top top",
-          // CSS sticky does the pinning (see Hero.tsx); the range is exactly
-          // how long the panel stays stuck.
-          end: () =>
-            `+=${Math.max(1, wrapperRef.current!.offsetHeight - pinRef.current!.offsetHeight)}`,
-          invalidateOnRefresh: true,
-          scrub: 1.3,
-          onUpdate: (self) => {
-            galleryState.progress = self.progress;
-            galleryState.velocity = gsap.utils.clamp(-1, 1, self.getVelocity() / 2500);
-          },
-          // onUpdate stops firing once the scrub settles, so without this the
-          // last velocity it saw stayed stuck and the camera stayed punched in.
-          onScrubComplete: () => {
-            galleryState.velocity = 0;
-          },
-        },
+        onUpdate: sync,
+        onRefresh: sync,
       });
     }, wrapperRef);
     // Every trigger further down the page (Services, the Contact veil, ...)
@@ -160,124 +193,315 @@ export default function Projects() {
 
     const onTick = () => {
       if (!inView) return;
-      const p = galleryState.progress;
+      const { scroll, scrollRange } = galleryState;
 
       // Read the nav's position before any of the style writes below, so it
       // doesn't force a fresh layout every frame.
-      if (isMobile && navElRef.current) {
-        const navBottom = navElRef.current.getBoundingClientRect().bottom;
-        const targetCenterY = navBottom + MOBILE_LABEL_TOP_GAP + labelMetrics.current.height / 2;
-        settleOffset.current.y = targetCenterY - labelMetrics.current.centerYInPin;
+      if (nav) {
+        const navBottom = nav.getBoundingClientRect().bottom;
+        settleOffset.y = navBottom + LABEL_TOP_GAP + labelHeight / 2 - labelCenterY;
       }
 
-      if (railFillRef.current) {
-        railFillRef.current.style.transform = `scaleX(${p})`;
-      }
-      const idx = Math.min(COUNT - 1, Math.max(0, Math.round(p * (COUNT - 1))));
-      const label = `${String(idx + 1).padStart(2, "0")} / ${String(COUNT).padStart(2, "0")}`;
-      if (indexLabelRef.current && indexLabelRef.current.textContent !== label) {
-        indexLabelRef.current.textContent = label;
+      // Solid once stuck: hides whatever is left of the hero's fade after a fast
+      // scroll or a nav jump.
+      if (pinRef.current) pinRef.current.style.backgroundColor = scroll < 0 ? "" : PAPER;
+
+      const pitch = pitchRef.current;
+      if (pitch > 0) {
+        const along = (scroll - scrollForCard(0, scrollRange, pitch)) / pitch;
+        if (Math.abs(along - galleryState.activeIndex) > 0.5 + ACTIVE_HYSTERESIS) {
+          const next = gsap.utils.clamp(0, PROJECT_COUNT - 1, Math.round(along));
+          galleryState.activeIndex = next;
+          setActiveIndex(next);
+        }
       }
 
-      // The vertical stack scrolls panels up through the header, so the scrim
-      // fades in once the gallery starts moving to keep the label readable.
-      const fade = gsap.utils.clamp(0, 1, p / ENTRY_FADE_FRACTION);
-      if (topScrimRef.current) topScrimRef.current.style.opacity = String(fade);
+      const settleRaw = gsap.utils.clamp(0, 1, scroll / settleDistance);
+      setRevealed(reducedMotion || settleRaw > TEXT_REVEAL_AT);
 
       if (labelRef.current) {
-        const settleRaw = gsap.utils.clamp(0, 1, p / TITLE_SETTLE_FRACTION);
         const settle = reducedMotion ? 1 : settleRaw * settleRaw * (3 - 2 * settleRaw);
-        const scale = gsap.utils.interpolate(scaleStart.current, 1, settle);
-        const tx = gsap.utils.interpolate(centerOffset.current.x, settleOffset.current.x, settle);
-        const ty = gsap.utils.interpolate(centerOffset.current.y, settleOffset.current.y, settle);
+        const scale = gsap.utils.interpolate(scaleStart, 1, settle);
+        const tx = gsap.utils.interpolate(centerOffset.x, settleOffset.x, settle);
+        const ty = gsap.utils.interpolate(centerOffset.y, settleOffset.y, settle);
         labelRef.current.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+        // Fades in as it rises with the stage, instead of sliding in cut off
+        // by the bottom of the screen.
+        const vh = window.innerHeight;
+        const arrive = reducedMotion
+          ? 1
+          : gsap.utils.clamp(0, 1, (scroll / vh + LABEL_ARRIVE_FROM) / (LABEL_ARRIVE_FROM - LABEL_ARRIVE_TO));
+        // On phones the label's spot is needed by the cards (upright) or the
+        // nav pill (sideways), so it bows out right after landing.
+        const leave = labelLeaves
+          ? gsap.utils.clamp(0, 1, (scroll / settleDistance - 1) / MOBILE_LABEL_FADE)
+          : pitch > 0
+            ? gsap.utils.clamp(
+                0,
+                1,
+                ((scroll - scrollForCard(0, scrollRange, pitch)) / pitch - LABEL_YIELD_FROM) /
+                  (LABEL_YIELD_TO - LABEL_YIELD_FROM),
+              )
+            : 0;
+        labelRef.current.style.opacity = String(arrive * arrive * (1 - leave));
       }
     };
     gsap.ticker.add(onTick);
 
     return () => {
+      cancelled = true;
       gsap.ticker.remove(onTick);
-      window.removeEventListener("resize", measureLabelCenterOffset);
+      window.removeEventListener("resize", measure);
       ctx.revert();
-      galleryState.progress = 0;
-      galleryState.nearestIndex = 0;
-      galleryState.velocity = 0;
-      galleryState.hoveredIndex = -1;
+      galleryState.scroll = 0;
     };
-  }, [reducedMotion, isMobile, scrollDistance]);
+  }, [reducedMotion, isMobile, labelLeaves]);
+
+  // The glass panel wraps whichever project's text is showing, resizing as
+  // the projects change. The scene draws it from galleryState.panel.
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const state = galleryState.panel;
+
+    const range = document.createRange();
+    // Right edge of what's actually drawn in an element: its longest line,
+    // not its box, which spans the whole column.
+    const inkRight = (el: Element) => {
+      range.selectNodeContents(el);
+      let right = 0;
+      for (const rect of range.getClientRects()) right = Math.max(right, rect.right);
+      return right;
+    };
+    // Width of what an article draws, up to the end of its longest line.
+    const inkWidth = (article: HTMLElement) => {
+      const start = article.getBoundingClientRect().left;
+      let width = 0;
+      for (const el of article.querySelectorAll<HTMLElement>("h3, p, a")) {
+        if (!el.offsetParent) continue; // the link variant hidden on this layout
+        const right = el.tagName === "A" ? el.getBoundingClientRect().right : inkRight(el);
+        width = Math.max(width, right - start);
+      }
+      return width;
+    };
+
+    // Offsets ignore the articles' slide transforms, so this is where the
+    // active one comes to rest.
+    const place = (animate: boolean) => {
+      const column = columnRef.current;
+      if (!column) return;
+      const padding = panelPadding();
+      const sideBySide = grid.offsetLeft < column.offsetLeft;
+      const cardWidth = cardMetrics(column.clientWidth, column.clientHeight).width;
+      const cardLeft = column.offsetLeft + (column.clientWidth - cardWidth) / 2;
+      // Where the panel's right edge goes when side by side: just short of
+      // the cards, so the text and the card can be taken in at a glance.
+      const panelRight = cardLeft - cardGap();
+
+      let target = { x: 0, y: 0, width: 0, height: 0 };
+      articleRefs.current.forEach((article, i) => {
+        if (!article) return;
+        // Side by side, each project's text is as wide as its title (see the
+        // description's max-width)...
+        const title = article.querySelector("h3");
+        if (title) {
+          const width = `${Math.ceil(inkRight(title) - article.getBoundingClientRect().left)}px`;
+          if (article.style.getPropertyValue("--title-w") !== width) article.style.setProperty("--title-w", width);
+        }
+        // ...and pushed right, against the cards.
+        const width = inkWidth(article);
+        const left = grid.offsetLeft + article.offsetLeft;
+        const shift = sideBySide ? Math.max(0, panelRight - padding - (left + width)) : 0;
+        const value = `${Math.round(shift)}px`;
+        if (article.style.getPropertyValue("--tw-translate-x") !== value) {
+          article.style.setProperty("--tw-translate-x", value);
+        }
+        if (i !== activeRef.current) return;
+        const x = left + Math.round(shift) - padding;
+        let right = x + width + padding * 2;
+        if (sideBySide) right = Math.min(right, cardLeft - 12);
+        target = {
+          x,
+          y: grid.offsetTop + article.offsetTop - padding,
+          width: right - x,
+          height: article.offsetHeight + padding * 2,
+        };
+      });
+      gsap.to(state, {
+        ...target,
+        duration: animate && !reducedMotion ? 0.8 : 0,
+        ease: "expo.out",
+        overwrite: "auto",
+      });
+    };
+    placePanelRef.current = place;
+
+    // Text reflows on resize, language switch and font swap. Placing on the
+    // next frame keeps the widths it sets from re-triggering the observer
+    // inside its own callback.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => place(false));
+    });
+    observer.observe(grid);
+    articleRefs.current.forEach((article) => article && observer.observe(article));
+
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      placePanelRef.current = () => {};
+      gsap.killTweensOf(state);
+      Object.assign(state, { width: 0, height: 0, alpha: 0 });
+    };
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    placePanelRef.current(true);
+  }, [activeIndex]);
+
+  useEffect(() => {
+    gsap.to(galleryState.panel, {
+      alpha: revealed ? 1 : 0,
+      duration: reducedMotion ? 0 : 0.6,
+      ease: "power2.out",
+      overwrite: "auto",
+    });
+  }, [revealed, reducedMotion]);
+
+  // Every project's link stays in the tab order; focusing one that isn't
+  // showing scrolls its card to the center.
+  const scrollToProject = (i: number) => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const top =
+      wrapper.getBoundingClientRect().top +
+      window.scrollY +
+      scrollForCard(i, galleryState.scrollRange, pitchRef.current);
+    if (lenisState.instance) lenisState.instance.scrollTo(top);
+    else window.scrollTo(0, top);
+  };
+
+  const renderLink = (url: string, i: number, active: boolean, layout: string) => (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-cursor="link"
+      onFocus={(e) => {
+        if (!active && e.currentTarget.matches(":focus-visible")) scrollToProject(i);
+      }}
+      className={`rounded-full border border-ink px-3.5 py-2 font-mono text-[11px] text-ink transition-colors duration-300 ease-art hover:bg-ink hover:text-paper md:px-5 md:py-2.5 md:text-xs split:px-5 split:py-2.5 split:text-xs short:px-3 short:py-1.5 short:text-[11px] ${layout} ${
+        active ? "pointer-events-auto" : ""
+      }`}
+    >
+      {new URL(url).host}
+    </a>
+  );
 
   return (
     <section
       id="work"
       ref={wrapperRef}
-      // Height comes from CSS (the sm breakpoint matches VERTICAL_QUERY), so
+      // Height comes from CSS (the split breakpoint is the complement of VERTICAL_QUERY), so
       // it's right from the first paint. Set from JS it rendered at the
       // desktop height on phones until hydration finished, which pushed
       // every ScrollTrigger below it (e.g. the Contact veil) out of place.
-      className="relative h-[var(--h-mobile)] sm:h-[var(--h-desktop)]"
+      //
+      // The negative margin overlaps the end of the hero, so the title rises in
+      // while the hero fades to paper instead of after a blank screen.
+      className="relative mt-[calc(var(--vh)*-55)] h-[var(--h-mobile)] split:h-[var(--h-desktop)]"
       style={
         {
-          "--h-mobile": `calc(var(--vh) * ${MOBILE_SCROLL_DISTANCE + 100})`,
-          "--h-desktop": `calc(var(--vh) * ${SCROLL_DISTANCE + 100})`,
+          "--h-mobile": SECTION_HEIGHT_MOBILE,
+          "--h-desktop": SECTION_HEIGHT_DESKTOP,
         } as React.CSSProperties
       }
     >
-      <div ref={pinRef} className="sticky top-0 h-[calc(var(--vh)*100)] w-full overflow-hidden bg-paper">
-        {sceneMounted && (
-          <SceneErrorBoundary fallback={<div className="absolute inset-0 bg-paper" />}>
-            <GalleryScene />
+      {/* See-through until it sticks (onTick), so it doesn't cover the hero. */}
+      <div ref={pinRef} className="sticky top-0 h-[calc(var(--vh)*100)] w-full overflow-hidden">
+        {sceneMounted && column && (
+          <SceneErrorBoundary
+            fallback={
+              <div className="absolute flex items-center justify-center px-[6%]" style={column}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={projects[activeIndex].thumbnail} alt="" className="w-full rounded-xl" />
+              </div>
+            }
+          >
+            <GalleryScene column={column} />
           </SceneErrorBoundary>
         )}
 
-        {isMobile && (
-          <div
-            ref={topScrimRef}
-            className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-44 bg-gradient-to-b from-paper via-paper/70 to-transparent"
-            style={{ opacity: 0 }}
-          />
-        )}
+        {/* The cards' column: only measured, the scene draws into the whole
+            stage. Its size is mirrored in lib/galleryLayout.ts. */}
+        <div
+          ref={columnRef}
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute right-0 top-0 h-[calc(var(--svh)*56)] w-full split:right-[6vw] split:h-full split:w-[50vw]"
+        />
 
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-5 sm:p-8">
-          <h2
-            ref={labelRef}
-            className="font-display font-black uppercase leading-[0.85] tracking-wide [font-variation-settings:'wght'_900,'CNTR'_0] text-[clamp(1.9rem,4.4vw,3.75rem)]"
-            style={{ color: LABEL_COLOR, willChange: "transform" }}
-          >
-            <WaveLabel text={toDisplayGlyphs(dict.projects.label)} reducedMotion={reducedMotion} />
-          </h2>
-          <span
-            ref={indexLabelRef}
-            className="font-mono-label pt-2 text-xs"
-            style={{ color: LABEL_COLOR }}
-          >
-            01 / {String(COUNT).padStart(2, "0")}
-          </span>
+        {/* Lines up with the project text, underneath the nav pill wherever
+            there's the height for that. */}
+        <h2
+          ref={labelRef}
+          className="pointer-events-none absolute left-5 top-5 z-10 whitespace-nowrap font-display font-black uppercase leading-[0.85] tracking-wide [font-variation-settings:'wght'_900,'CNTR'_0] text-[clamp(1.9rem,4.4vw,3.75rem)] split:left-[9vw] split:top-24 short:top-8"
+          style={{ color: LABEL_COLOR, willChange: "transform" }}
+        >
+          <WaveLabel text={toDisplayGlyphs(dict.projects.label)} reducedMotion={reducedMotion} />
+        </h2>
+
+        {/* All projects share one grid cell and crossfade; the previous one
+            leaves upwards and the next arrives from below, with the scroll. */}
+        <div
+          ref={gridRef}
+          className="pointer-events-none absolute inset-x-[6vw] top-[calc(var(--svh)*56)] z-10 grid pt-3 split:inset-x-auto split:inset-y-0 split:left-[9vw] split:w-[34vw] split:content-center split:pt-20 short:left-[4vw] short:w-[37vw] short:pt-16"
+        >
+          {projects.map((project, i) => {
+            const active = revealed && i === activeIndex;
+            return (
+              <article
+                key={project.index}
+                ref={(el) => {
+                  articleRefs.current[i] = el;
+                }}
+                className={`relative col-start-1 row-start-1 flex transform flex-col self-start transition-[opacity,transform] ease-art ${
+                  active
+                    ? "opacity-100 delay-100 duration-700 motion-reduce:delay-0"
+                    : `opacity-0 duration-200 ${i < activeIndex ? "-translate-y-6" : "translate-y-6"} motion-reduce:translate-y-0`
+                }`}
+              >
+                {/* Phones and short screens: the link sits beside the title,
+                    which wraps if it needs the room. */}
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="min-w-0 font-display font-black uppercase leading-[0.85] text-ink [font-variation-settings:'wght'_800,'CNTR'_0] text-[clamp(2.75rem,7.5vw,8rem)] short:text-[2.5rem]">
+                    {toDisplayGlyphs(project.title)}
+                  </h3>
+                  {project.url && renderLink(project.url, i, active, "shrink-0 split:hidden short:block")}
+                </div>
+                <p className="font-mono-label mt-2 text-[11px] text-ink md:mt-3 md:text-xs split:mt-4 split:text-xs short:mt-1">
+                  {project.type} — {project.year}
+                </p>
+                <p className="mt-2 max-w-[52ch] text-pretty split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[0.8125rem] leading-snug text-ink/70 [@media(max-width:639px)_and_(max-height:600px)]:text-[0.71875rem] md:mt-3 md:text-base md:leading-normal split:mt-5 split:text-[clamp(0.9rem,1.15vw,1.125rem)] split:leading-relaxed short:mt-2 short:text-[0.75rem] short:leading-snug">
+                  {project.description}
+                </p>
+                <p className="mt-2 max-w-[52ch] font-mono split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[11px] leading-relaxed text-muted md:mt-3 md:text-xs split:mt-5 split:text-xs split:leading-relaxed short:mt-1.5 short:text-[10px]">
+                  {project.tags.join(" / ")}
+                </p>
+                {project.url && renderLink(project.url, i, active, "hidden split:block split:mt-7 split:self-start short:hidden")}
+              </article>
+            );
+          })}
         </div>
 
-        {/* The gallery is drawn in WebGL, so crawlers and screen readers get
-            the same project list as plain, visually hidden HTML. */}
-        <ul className="sr-only">
-          {projects.map((project) => (
-            <li key={project.title}>
-              {project.title} — {project.tags.join(", ")}, {project.year}. {project.description}
-            </li>
-          ))}
-        </ul>
-
-        {/* The horizontal progress rail only matches the desktop rail layout;
-            under the vertical stack it just reads as a stray line,
-            so mobile relies on the index counter alone. */}
-        {!isMobile && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-5 pb-7 sm:px-8">
-            <div className="relative h-px w-full" style={{ backgroundColor: RAIL_TRACK_COLOR }}>
-              <div
-                ref={railFillRef}
-                className="absolute inset-y-0 left-0 h-px w-full origin-left"
-                style={{ transform: "scaleX(0)", backgroundColor: RAIL_FILL_COLOR }}
-              />
-            </div>
-          </div>
-        )}
+        <div
+          aria-hidden="true"
+          className={`font-mono-label pointer-events-none absolute bottom-8 left-[9vw] z-10 hidden text-xs text-ink transition-opacity duration-500 split:flex short:hidden ${
+            revealed ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          {pad(activeIndex + 1)} / {pad(PROJECT_COUNT)}
+        </div>
       </div>
     </section>
   );

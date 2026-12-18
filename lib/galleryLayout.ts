@@ -1,79 +1,103 @@
 import { PROJECT_META } from "@/components/projects/projectsData";
 
-export const PANEL_COUNT = PROJECT_META.length;
-export const PANEL_WIDTH = 2.7;
-export const PANEL_HEIGHT = 1.62;
-export const PANEL_DEPTH = 0.07;
+// Shared by Projects.tsx (section height, active project) and the WebGL strip
+// (card placement). Keep it free of any three import, so the library stays in
+// the lazily loaded scene chunk.
 
-// The gallery runs as a horizontal rail on desktop/tablet and as a vertical
-// stack on mobile (panels one under the other, scrolled upward). Everything
-// downstream works in "along-track" coordinates so both modes share the same
-// focus/scroll math — only the axis and the spacing change.
-export const VERTICAL_QUERY = "(max-width: 639px)";
+export const PROJECT_COUNT = PROJECT_META.length;
 
-export const SPACING = 4.4;
-// Stacked on their short edge the panels need a tighter gap, but one still
-// wide enough for the caption pills that sit above and below each panel.
-export const VERTICAL_SPACING = 3;
+// Phones and tablets have no room for a text column next to the cards, so
+// there the strip sits above the text (see lib/breakpoints.ts).
+export { STACKED_QUERY as VERTICAL_QUERY } from "./breakpoints";
 
-export interface GalleryMetrics {
-  vertical: boolean;
-  spacing: number;
-  totalSpan: number;
-  entryPadding: number;
-  trackLength: number;
-  focusWindow: number;
+// The strip's column: its width on desktop (vw) and its height on phones
+// (svh). Mirrored by the column's classes in Projects.tsx.
+const COLUMN_VW = 50;
+const MOBILE_COLUMN_SVH = 56;
+
+const CARD_RATIO = 9 / 16;
+const CARD_COLUMN_FRACTION = 0.88;
+// Keeps a card's neighbours visible on very wide, short windows.
+const CARD_MAX_HEIGHT_FRACTION = 0.62;
+const CARD_GAP_FRACTION = 0.025;
+
+export interface CardMetrics {
+  width: number;
+  height: number;
+  // Distance between the centers of two neighbouring cards.
+  pitch: number;
 }
 
-export function galleryMetrics(vertical: boolean): GalleryMetrics {
-  const spacing = vertical ? VERTICAL_SPACING : SPACING;
-  const totalSpan = (PANEL_COUNT - 1) * spacing;
-  const entryPadding = spacing * 0.55;
-  return {
-    vertical,
-    spacing,
-    totalSpan,
-    entryPadding,
-    trackLength: totalSpan + entryPadding,
-    focusWindow: spacing * 0.85,
-  };
+export function cardMetrics(columnWidth: number, columnHeight: number): CardMetrics {
+  const width = Math.min(
+    columnWidth * CARD_COLUMN_FRACTION,
+    (columnHeight * CARD_MAX_HEIGHT_FRACTION) / CARD_RATIO,
+  );
+  const height = width * CARD_RATIO;
+  return { width, height, pitch: height + width * CARD_GAP_FRACTION };
 }
 
-export const HORIZONTAL_METRICS = galleryMetrics(false);
-export const TOTAL_SPAN = HORIZONTAL_METRICS.totalSpan;
+// The section's height in CSS, so it's right from the first paint: one screen
+// for the sticky stage plus the scroll that takes the first card from just
+// below the column to the last card sitting in its center.
+const STRIP_PER_CARD_WIDTH = CARD_RATIO / 2 + (PROJECT_COUNT - 1) * (CARD_RATIO + CARD_GAP_FRACTION);
+const cssCardWidth = (columnVw: number, columnHeight: string) =>
+  `min(${columnVw * CARD_COLUMN_FRACTION}vw, ${columnHeight} * ${CARD_MAX_HEIGHT_FRACTION / CARD_RATIO})`;
 
-// Where the track group sits along its axis for a given scroll progress:
-// horizontal mode slides left, vertical mode slides up.
-export function trackOffset(progress: number, m: GalleryMetrics) {
-  return m.vertical
-    ? progress * m.trackLength - m.entryPadding
-    : m.entryPadding - progress * m.trackLength;
+export const SECTION_HEIGHT_DESKTOP = `calc(var(--vh) * 150 + ${cssCardWidth(COLUMN_VW, "var(--vh) * 100")} * ${STRIP_PER_CARD_WIDTH})`;
+export const SECTION_HEIGHT_MOBILE = `calc(var(--vh) * 100 + var(--svh) * ${MOBILE_COLUMN_SVH / 2} + ${cssCardWidth(100, `var(--svh) * ${MOBILE_COLUMN_SVH}`)} * ${STRIP_PER_CARD_WIDTH})`;
+
+// How far card `i` sits below the column's center, in px along the strip. The
+// last card lands exactly on the center when the section's scroll runs out.
+export function cardOffset(i: number, scroll: number, scrollRange: number, pitch: number) {
+  return scrollRange - scroll - (PROJECT_COUNT - 1 - i) * pitch;
 }
 
-// Id given to the gallery's pinned ScrollTrigger.
-export const GALLERY_SCROLL_TRIGGER_ID = "gallery-scroll";
-
-export const SCENE_PAPER = "#f5f3ee";
-export const SCENE_INK = "#0d0d0d";
-export const ENTRY_FADE_FRACTION = 0.08;
-
-// Plain {x, y, z} rather than a THREE.Vector3: this file is also used by
-// Projects.tsx, and importing three here pulled the whole library into the
-// page's initial bundle instead of the lazily loaded scene chunks.
-export interface PanelLayout {
-  // The panel's own coordinate along the track axis. Compared against
-  // galleryState.focus to get the panel's distance from frame center.
-  trackCoord: number;
-  position: { x: number; y: number; z: number };
-  rotationY: number;
+// Scroll position (relative to the section's top) that centers card `i`.
+export function scrollForCard(i: number, scrollRange: number, pitch: number) {
+  return scrollRange - (PROJECT_COUNT - 1 - i) * pitch;
 }
 
-export function panelLayout(i: number, m: GalleryMetrics): PanelLayout {
-  const side = i % 2 === 0 ? 1 : -1;
-  const trackCoord = m.vertical ? -i * m.spacing : i * m.spacing;
-  return {
-    trackCoord,
-    position: m.vertical ? { x: 0, y: trackCoord, z: 0 } : { x: trackCoord, y: 0, z: 0 },
-    rotationY: -side * 0.16,
-  };
+// The bend: flat through the middle of the column, then wrapped backwards
+// around a cylinder towards the top and bottom edges. All lengths are
+// fractions of the column height, so it looks the same at every size.
+const BEND_FLAT = 0.16;
+const BEND_RADIUS = 0.52;
+export const CAMERA_DISTANCE = 1.2;
+// The background (the contour map, and the cards' shadows on it) lies this
+// far behind the cards, as a fraction of the camera's distance. Seen through
+// the camera it moves at BACKGROUND_PARALLAX times the cards' speed.
+export const BACKGROUND_DEPTH = 1 / 3;
+export const BACKGROUND_PARALLAX = 1 / (1 + BACKGROUND_DEPTH);
+// Past this angle the strip carries on in a straight line. It's reached just
+// outside the frame; curling further would bring cards back into view from
+// behind the cylinder.
+const BEND_MAX_ANGLE = 1;
+
+export interface BendPoint {
+  y: number;
+  z: number;
+  // 0 on the flat part, 1 where the bend is at its strongest.
+  amount: number;
+}
+
+// Maps a distance along the strip (px from the column's center) to where that
+// point ends up in 3D. Preserves length, so cards curve rather than stretch.
+export function bendStrip(s: number, columnHeight: number, out: BendPoint) {
+  const flat = BEND_FLAT * columnHeight;
+  const radius = BEND_RADIUS * columnHeight;
+  const over = Math.abs(s) - flat;
+  if (over <= 0) {
+    out.y = s;
+    out.z = 0;
+    out.amount = 0;
+    return out;
+  }
+  const angle = Math.min(over / radius, BEND_MAX_ANGLE);
+  const rest = over - angle * radius;
+  const y = flat + radius * Math.sin(angle) + rest * Math.cos(angle);
+  out.y = s < 0 ? -y : y;
+  out.z = -(radius * (1 - Math.cos(angle)) + rest * Math.sin(angle));
+  out.amount = angle / BEND_MAX_ANGLE;
+  return out;
 }
