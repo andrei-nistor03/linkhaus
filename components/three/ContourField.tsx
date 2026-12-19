@@ -37,16 +37,19 @@ const REVEAL_SOFTNESS = 320;
 
 // Glass, in CSS px.
 const GLASS_RADIUS = 22;
-// Width of the curved rim, where what's behind gets bent.
+// Width of the curved rim, where what's behind gets bent: this on large
+// screens, narrower on small ones so it stays clear of the text.
 const GLASS_BEVEL = 42;
+const GLASS_BEVEL_MIN = 18;
 // How far past the edge the rim reaches for what it shows, relative to the
 // rim's width.
 const GLASS_REFRACTION = 1.9;
 // Color fringing at the rim.
 const GLASS_DISPERSION = 8;
-// Frosting: lines seen through the glass are softer and fainter.
-const GLASS_FROST = 2.4;
-const GLASS_LINE_DIM = 0.55;
+// Frosting: lines seen through the glass are blurred (Gaussian, this radius
+// in CSS px), keeping this much of their darkness at their middle.
+const GLASS_BLUR = 7;
+const GLASS_BLUR_INK = 0.2;
 
 const f = (n: number) => n.toFixed(2);
 
@@ -125,11 +128,10 @@ const terrainGlsl = `
   }
 
   // How much ink a contour height gets, given how fast it changes per pixel.
-  // softness > 1 widens and blurs the lines.
-  float contourInk(float h, float w, float softness) {
+  float contourInk(float h, float w) {
     float d = abs(fract(h - 0.5) - 0.5) / max(w, 1e-4);
     float index = step(abs(mod(floor(h + 0.5), 5.0)), 0.5);
-    float line = 1.0 - smoothstep(0.0, mix(1.0, 1.9, index) * softness, d);
+    float line = 1.0 - smoothstep(0.0, mix(1.0, 1.9, index), d);
     return line * mix(0.17, 0.34, index);
   }
 
@@ -153,7 +155,7 @@ const fieldFragmentShader = `
   void main() {
     vec2 screen = screenPoint();
     float h = contourHeight(screen);
-    float alpha = contourInk(h, fwidth(h), 1.0);
+    float alpha = contourInk(h, fwidth(h));
 
     // A touch lighter behind the project text.
     alpha *= mix(0.7, 1.0, smoothstep(uTextEdge - 200.0, uTextEdge, screen.x));
@@ -191,7 +193,19 @@ const glassFragmentShader = `
   const vec3 PAPER = vec3(0.961, 0.953, 0.933);
   const vec3 INK = vec3(0.051);
   const float RADIUS = ${f(GLASS_RADIUS)};
-  const float BEVEL = ${f(GLASS_BEVEL)};
+  uniform float uBevel;
+  const float BLUR = ${f(GLASS_BLUR)};
+
+  // A contour line seen through frosted glass: the same lines, spread out
+  // into soft bands. Distance to the nearest line, in px, through a
+  // Gaussian (w is per device pixel, hence uDpr); the heavier index lines
+  // spread a little wider.
+  float frostedInk(float h, float w) {
+    float d = abs(fract(h - 0.5) - 0.5) / max(w, 1e-4);
+    float index = step(abs(mod(floor(h + 0.5), 5.0)), 0.5);
+    float sigma = BLUR * uDpr * mix(1.0, 1.3, index);
+    return exp(-0.5 * d * d / (sigma * sigma)) * mix(0.17, 0.34, index) * ${f(GLASS_BLUR_INK)};
+  }
 
   void main() {
     vec2 screen = screenPoint();
@@ -210,26 +224,22 @@ const glassFragmentShader = `
     normal *= sign(local + 1e-4);
 
     // 1 at the very edge, 0 once past the curved rim.
-    float rim = clamp(1.0 - depth / BEVEL, 0.0, 1.0);
+    float rim = clamp(1.0 - depth / uBevel, 0.0, 1.0);
     float bend = rim * rim;
 
     // The rim shows what lies just beyond the edge, pulled inwards.
-    vec2 seen = screen + normal * BEVEL * ${f(GLASS_REFRACTION)} * bend;
+    vec2 seen = screen + normal * uBevel * ${f(GLASS_REFRACTION)} * bend;
     float h = contourHeight(seen);
     float w = fwidth(h);
     // Splitting the colors along the bend: a first-order shift of the
     // height, so it costs no extra trips through the noise.
     vec2 slope = vec2(dFdx(h), -dFdy(h)) * uDpr;
     float spread = dot(slope, normal) * ${f(GLASS_DISPERSION)} * bend;
-    vec3 ink = vec3(
-      contourInk(h - spread, w, ${f(GLASS_FROST)}),
-      contourInk(h, w, ${f(GLASS_FROST)}),
-      contourInk(h + spread, w, ${f(GLASS_FROST)})
-    ) * ${f(GLASS_LINE_DIM)};
+    vec3 ink = vec3(frostedInk(h - spread, w), frostedInk(h, w), frostedInk(h + spread, w));
 
     // A light, milky tint, a little stronger towards the top left.
     vec2 uv = (screen - uPanel.xy) / max(uPanel.zw, vec2(1.0));
-    float tint = mix(0.5, 0.2, clamp((uv.x + uv.y) * 0.5, 0.0, 1.0));
+    float tint = mix(0.55, 0.28, clamp((uv.x + uv.y) * 0.5, 0.0, 1.0));
     vec3 color = mix(PAPER, vec3(1.0), tint);
     color = mix(color, INK, ink);
 
@@ -292,6 +302,7 @@ export default function ContourField({
         uCanvas: u.uCanvas,
         uPanel: { value: new THREE.Vector4(0, 0, 0, 0) },
         uAlpha: { value: 0 },
+        uBevel: { value: GLASS_BEVEL },
       },
       // The vertex shader flips y (CSS px run downwards), which turns the
       // quad's back to the camera.
@@ -321,6 +332,7 @@ export default function ContourField({
     const { panel } = galleryState;
     glassMaterial.uniforms.uPanel.value.set(panel.x, panel.y, panel.width, panel.height);
     glassMaterial.uniforms.uAlpha.value = panel.alpha;
+    glassMaterial.uniforms.uBevel.value = THREE.MathUtils.clamp(state.size.width * 0.03, GLASS_BEVEL_MIN, GLASS_BEVEL);
     if (glassRef.current) glassRef.current.visible = panel.alpha > 0.003 && panel.width > 0;
 
     // While the stage is stuck the terrain drifts with the scroll; before

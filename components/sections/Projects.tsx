@@ -64,6 +64,11 @@ const LABEL_LEAVES_QUERY = `${VERTICAL_QUERY}, (max-width: 1279px) and (max-heig
 const ACTIVE_HYSTERESIS = 0.08;
 // Room between the project text and the edge of the panel behind it.
 const panelPadding = () => Math.min(36, Math.max(14, window.innerWidth * 0.02));
+// Stacked (phones, tablets): the panel reaches this far past the text area,
+// close to the screen's edges on phones.
+const stackedPadding = () => Math.min(40, Math.max(16, window.innerWidth * 0.05));
+// Matches the glass's corner radius (ContourField).
+const PANEL_RADIUS = 22;
 // Space kept between the glass panel and the cards, side by side.
 const cardGap = () => Math.min(48, Math.max(20, window.innerWidth * 0.022));
 
@@ -85,6 +90,7 @@ export default function Projects() {
   const pitchRef = useRef(0);
   const [column, setColumn] = useState<ColumnRect | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const textClipRef = useRef<HTMLDivElement>(null);
   const articleRefs = useRef<(HTMLElement | null)[]>([]);
   const activeRef = useRef(0);
   activeRef.current = activeIndex;
@@ -261,8 +267,16 @@ export default function Projects() {
   // the projects change. The scene draws it from galleryState.panel.
   useEffect(() => {
     const grid = gridRef.current;
-    if (!grid) return;
+    const textClip = textClipRef.current;
+    if (!grid || !textClip) return;
     const state = galleryState.panel;
+
+    // The text layer is cut to the panel, rounded like the glass.
+    const clipText = () => {
+      const right = textClip.clientWidth - state.x - state.width;
+      const bottom = textClip.clientHeight - state.y - state.height;
+      textClip.style.clipPath = `inset(${state.y}px ${right}px ${bottom}px ${state.x}px round ${PANEL_RADIUS}px)`;
+    };
 
     const range = document.createRange();
     // Right edge of what's actually drawn in an element: its longest line,
@@ -290,8 +304,8 @@ export default function Projects() {
     const place = (animate: boolean) => {
       const column = columnRef.current;
       if (!column) return;
-      const padding = panelPadding();
       const sideBySide = grid.offsetLeft < column.offsetLeft;
+      const padding = sideBySide ? panelPadding() : stackedPadding();
       const cardWidth = cardMetrics(column.clientWidth, column.clientHeight).width;
       const cardLeft = column.offsetLeft + (column.clientWidth - cardWidth) / 2;
       // Where the panel's right edge goes when side by side: just short of
@@ -317,8 +331,10 @@ export default function Projects() {
           article.style.setProperty("--tw-translate-x", value);
         }
         if (i !== activeRef.current) return;
-        const x = left + Math.round(shift) - padding;
-        let right = x + width + padding * 2;
+        // Stacked, it's the full width of the (centered) text area, whatever
+        // the text: edge to edge on phones, narrower on tablets.
+        const x = sideBySide ? left + Math.round(shift) - padding : grid.offsetLeft - padding;
+        let right = sideBySide ? x + width + padding * 2 : grid.offsetLeft + grid.offsetWidth + padding;
         if (sideBySide) right = Math.min(right, cardLeft - 12);
         target = {
           x,
@@ -332,6 +348,8 @@ export default function Projects() {
         duration: animate && !reducedMotion ? 0.8 : 0,
         ease: "expo.out",
         overwrite: "auto",
+        onUpdate: clipText,
+        onComplete: clipText,
       });
     };
     placePanelRef.current = place;
@@ -453,45 +471,49 @@ export default function Projects() {
 
         {/* All projects share one grid cell and crossfade; the previous one
             leaves upwards and the next arrives from below, with the scroll. */}
-        <div
-          ref={gridRef}
-          className="pointer-events-none absolute inset-x-[6vw] top-[calc(var(--svh)*56)] z-10 grid pt-3 split:inset-x-auto split:inset-y-0 split:left-[9vw] split:w-[34vw] split:content-center split:pt-20 short:left-[4vw] short:w-[37vw] short:pt-16"
-        >
-          {projects.map((project, i) => {
-            const active = revealed && i === activeIndex;
-            return (
-              <article
-                key={project.index}
-                ref={(el) => {
-                  articleRefs.current[i] = el;
-                }}
-                className={`relative col-start-1 row-start-1 flex transform flex-col self-start transition-[opacity,transform] ease-art ${
-                  active
-                    ? "opacity-100 delay-100 duration-700 motion-reduce:delay-0"
-                    : `opacity-0 duration-200 ${i < activeIndex ? "-translate-y-6" : "translate-y-6"} motion-reduce:translate-y-0`
-                }`}
-              >
-                {/* Phones and short screens: the link sits beside the title,
-                    which wraps if it needs the room. */}
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="min-w-0 font-display font-black uppercase leading-[0.85] text-ink [font-variation-settings:'wght'_800,'CNTR'_0] text-[clamp(2.75rem,7.5vw,8rem)] short:text-[2.5rem]">
-                    {toDisplayGlyphs(project.title)}
-                  </h3>
-                  {project.url && renderLink(project.url, i, active, "shrink-0 split:hidden short:block")}
-                </div>
-                <p className="font-mono-label mt-2 text-[11px] text-ink md:mt-3 md:text-xs split:mt-4 split:text-xs short:mt-1">
-                  {project.type} — {project.year}
-                </p>
-                <p className="mt-2 max-w-[52ch] text-pretty split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[0.8125rem] leading-snug text-ink/70 [@media(max-width:639px)_and_(max-height:600px)]:text-[0.71875rem] md:mt-3 md:text-base md:leading-normal split:mt-5 split:text-[clamp(0.9rem,1.15vw,1.125rem)] split:leading-relaxed short:mt-2 short:text-[0.75rem] short:leading-snug">
-                  {project.description}
-                </p>
-                <p className="mt-2 max-w-[52ch] font-mono split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[11px] leading-relaxed text-muted md:mt-3 md:text-xs split:mt-5 split:text-xs split:leading-relaxed short:mt-1.5 short:text-[10px]">
-                  {project.tags.join(" / ")}
-                </p>
-                {project.url && renderLink(project.url, i, active, "hidden split:block split:mt-7 split:self-start short:hidden")}
-              </article>
-            );
-          })}
+        {/* Clipped to the glass panel's current shape (see the panel effect),
+            so the text only ever moves within the card. */}
+        <div ref={textClipRef} className="pointer-events-none absolute inset-0 z-10">
+          <div
+            ref={gridRef}
+            className="pointer-events-none absolute inset-x-[8vw] top-[calc(var(--svh)*56)] grid pt-5 sm:inset-x-[14vw] split:inset-x-auto split:inset-y-0 split:left-[9vw] split:w-[34vw] split:content-center split:pt-20 short:left-[4vw] short:w-[37vw] short:pt-16"
+          >
+            {projects.map((project, i) => {
+              const active = revealed && i === activeIndex;
+              return (
+                <article
+                  key={project.index}
+                  ref={(el) => {
+                    articleRefs.current[i] = el;
+                  }}
+                  className={`relative col-start-1 row-start-1 flex transform flex-col self-start transition-[opacity,transform] ease-art ${
+                    active
+                      ? "opacity-100 delay-100 duration-700 motion-reduce:delay-0"
+                      : `opacity-0 duration-200 ${i < activeIndex ? "-translate-y-6" : "translate-y-6"} motion-reduce:translate-y-0`
+                  }`}
+                >
+                  {/* Phones and short screens: the link sits beside the title,
+                      which wraps if it needs the room. */}
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="min-w-0 font-display font-black uppercase leading-[0.85] text-ink [font-variation-settings:'wght'_800,'CNTR'_0] text-[clamp(2.75rem,7.5vw,8rem)] short:text-[2.5rem]">
+                      {toDisplayGlyphs(project.title)}
+                    </h3>
+                    {project.url && renderLink(project.url, i, active, "shrink-0 split:hidden short:block")}
+                  </div>
+                  <p className="font-mono-label mt-2 text-[11px] text-ink md:mt-3 md:text-xs split:mt-4 split:text-xs short:mt-1">
+                    {project.type} — {project.year}
+                  </p>
+                  <p className="mt-2 max-w-[52ch] text-pretty split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[0.8125rem] leading-snug text-ink/70 [@media(max-width:639px)_and_(max-height:600px)]:text-[0.71875rem] md:mt-3 md:text-base md:leading-normal split:mt-5 split:text-[clamp(0.9rem,1.15vw,1.125rem)] split:leading-relaxed short:mt-2 short:text-[0.75rem] short:leading-snug">
+                    {project.description}
+                  </p>
+                  <p className="mt-2 max-w-[52ch] font-mono split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[11px] leading-relaxed text-muted md:mt-3 md:text-xs split:mt-5 split:text-xs split:leading-relaxed short:mt-1.5 short:text-[10px]">
+                    {project.tags.join(" / ")}
+                  </p>
+                  {project.url && renderLink(project.url, i, active, "hidden split:block split:mt-7 split:self-start short:hidden")}
+                </article>
+              );
+            })}
+          </div>
         </div>
 
         <div
