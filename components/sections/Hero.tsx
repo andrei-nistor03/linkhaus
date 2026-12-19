@@ -125,7 +125,12 @@ export default function Hero() {
             scene and scroll cue fit on screen from the start and stay put
             when the toolbar hides. */}
         <div className="absolute inset-x-0 top-0 h-[calc(var(--svh)*100)]">
-          <div className="absolute -inset-x-[16%] -top-[1%] -bottom-[26%] md:inset-0">
+          {/* Phones: the house's size follows the canvas's width (the camera
+              keeps its horizontal view in portrait), so the canvas runs well
+              past the screen's sides to make it bigger, and sits a little
+              high so the house is centred above the middle, clear of the
+              scroll cue. */}
+          <div className="absolute -inset-x-[36%] -top-[12%] bottom-0 md:inset-0">
             <SceneErrorBoundary fallback={<div className="absolute inset-0" />}>
               <HeroScene />
             </SceneErrorBoundary>

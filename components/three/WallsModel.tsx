@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useGLTF, useTexture } from "@react-three/drei";
-import { useFrame, type ThreeElements } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeElements } from "@react-three/fiber";
 import * as THREE from "three";
 import { scrollState } from "@/lib/scrollState";
+import { useIsTouch } from "@/lib/useMediaQuery";
 import WallGlowBacking from "./WallGlowBacking";
+import GlassHouse from "./GlassHouse";
+import { applyLens } from "./heroLens";
+import { fluidSupported } from "./heroFluid";
 
 const MODEL_PATH = "/models/linkhaus_walls.glb";
 const TEXTURE_PATH = "/textures/wall-concrete.jpg";
@@ -44,6 +48,12 @@ export default function WallsModel(props: ThreeElements["group"]) {
   const texture = useTexture(TEXTURE_PATH);
   const inner = useRef<THREE.Group>(null);
   const content = useRef<THREE.Group>(null);
+  const concrete = useRef<THREE.Group>(null);
+  const isTouch = useIsTouch();
+  // Without the water simulation there's no reveal: the concrete house just
+  // stays as it is.
+  const gl = useThree((state) => state.gl);
+  const reveal = useMemo(() => fluidSupported(gl), [gl]);
 
   useEffect(() => {
     applyPlanarUV(nodes.Wall_Right.geometry);
@@ -66,6 +76,17 @@ export default function WallsModel(props: ThreeElements["group"]) {
       mat.needsUpdate = true;
     }
   }, [materials, texture]);
+
+  // The concrete house is on top: inside the mouse's lens it's cut away,
+  // showing the glass one underneath (GlassHouse).
+  useEffect(() => {
+    concrete.current?.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      list.forEach((material) => applyLens(material, "hide"));
+    });
+  }, [nodes, materials]);
 
   useEffect(() => {
     const group = content.current;
@@ -116,9 +137,18 @@ export default function WallsModel(props: ThreeElements["group"]) {
     <group {...props} dispose={null}>
       <group ref={inner}>
         <group ref={content}>
-          <WallGlowBacking nodes={nodes} />
-          <primitive object={nodes.Wall_Right} castShadow receiveShadow />
-          <primitive object={nodes.Wall_Left} castShadow receiveShadow />
+          <group ref={concrete}>
+            <WallGlowBacking nodes={nodes} />
+            <primitive object={nodes.Wall_Right} castShadow receiveShadow />
+            <primitive object={nodes.Wall_Left} castShadow receiveShadow />
+          </group>
+          {reveal && (
+            <GlassHouse
+              wallLeft={nodes.Wall_Left}
+              wallRight={nodes.Wall_Right}
+              driver={isTouch ? "tide" : "pointer"}
+            />
+          )}
         </group>
       </group>
     </group>
