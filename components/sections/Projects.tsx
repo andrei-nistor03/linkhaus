@@ -18,9 +18,12 @@ import {
   PROJECT_COUNT,
   SECTION_HEIGHT_DESKTOP,
   SECTION_HEIGHT_MOBILE,
+  STACKED_COLUMN_HEIGHT,
   VERTICAL_QUERY,
   cardMetrics,
   scrollForCard,
+  stripVisibleReach,
+  WORK_TAIL_VH,
 } from "@/lib/galleryLayout";
 
 const loadGalleryScene = () => import("@/components/three/GalleryScene");
@@ -30,7 +33,6 @@ const GalleryScene = dynamic(loadGalleryScene, {
 });
 
 const PAPER = "#f5f3ee";
-const pad = (n: number) => String(n).padStart(2, "0");
 const LABEL_COLOR = "rgba(13,13,13,0.8)";
 
 const TITLE_SCALE_START = 3.2;
@@ -39,6 +41,10 @@ const TITLE_SCALE_START = 3.2;
 const TITLE_SETTLE_VH = 0.42;
 // How settled the label has to be before the project text shows up.
 const TEXT_REVEAL_AT = 0.75;
+// Stacked (phones, tablets): the text shows up this much scroll (fraction of
+// the viewport height) before the first card starts coming into the column,
+// so it has faded in by the time the card appears.
+const STACKED_TEXT_LEAD_VH = 0.1;
 // Minimum breathing room kept on each side of the viewport so the huge
 // starting scale never crops the label off-screen on narrow devices.
 const TITLE_VIEWPORT_MARGIN = 20;
@@ -67,6 +73,11 @@ const panelPadding = () => Math.min(36, Math.max(14, window.innerWidth * 0.02));
 // Stacked (phones, tablets): the panel reaches this far past the text area,
 // close to the screen's edges on phones.
 const stackedPadding = () => Math.min(40, Math.max(16, window.innerWidth * 0.05));
+// Stacked: room kept between the glass panel and the bottom of the screen,
+// and the least the cards' column shrinks to (fraction of the stage height)
+// to make room for the text, however long it is.
+const STACKED_BOTTOM_GAP = 12;
+const STACKED_COLUMN_MIN = 0.3;
 // Matches the glass's corner radius (ContourField).
 const PANEL_RADIUS = 22;
 // Space kept between the glass panel and the cards, side by side.
@@ -74,6 +85,7 @@ const cardGap = () => Math.min(48, Math.max(20, window.innerWidth * 0.022));
 
 export default function Projects() {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const tailRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLHeadingElement>(null);
@@ -106,6 +118,11 @@ export default function Projects() {
     let labelHeight = 0;
     let labelCenterY = 0;
     let settleDistance = 1;
+    // Stacked: how far before card 0's center scroll position its top edge
+    // first shows at the bottom of the column.
+    let cardEnterLead = 0;
+    // Where a centered card's bottom edge sits in the stage (px from its top).
+    let cardBottom = 0;
 
     function measure() {
       const label = labelRef.current;
@@ -113,7 +130,10 @@ export default function Projects() {
       const column = columnRef.current;
       if (!label || !pin || !column) return;
 
-      pitchRef.current = cardMetrics(column.clientWidth, column.clientHeight).pitch;
+      const metrics = cardMetrics(column.clientWidth, column.clientHeight);
+      pitchRef.current = metrics.pitch;
+      cardEnterLead = metrics.height / 2 + stripVisibleReach(column.clientHeight);
+      cardBottom = column.offsetTop + column.clientHeight / 2 + metrics.height / 2;
       const rect = {
         left: column.offsetLeft,
         top: column.offsetTop,
@@ -155,6 +175,14 @@ export default function Projects() {
     }
     measure();
     window.addEventListener("resize", measure);
+    // Stacked, the column also changes height with the text below it (see
+    // the fitting effect), without the window resizing.
+    let measureFrame = 0;
+    const columnObserver = new ResizeObserver(() => {
+      cancelAnimationFrame(measureFrame);
+      measureFrame = requestAnimationFrame(measure);
+    });
+    if (columnRef.current) columnObserver.observe(columnRef.current);
     // The label's size changes once the display font swaps in.
     let cancelled = false;
     document.fonts?.ready.then(() => {
@@ -177,9 +205,15 @@ export default function Projects() {
 
       // No scrub: the cards have to move exactly with the page, like any other
       // content. Lenis already smooths the wheel.
+      let tail = 0;
       const sync = () => {
-        galleryState.scrollRange = stuck.end - stuck.start;
+        galleryState.stuckRange = stuck.end - stuck.start;
+        galleryState.scrollRange = Math.max(0, galleryState.stuckRange - tail);
         galleryState.scroll = stuck.scroll() - stuck.start;
+      };
+      const measureTail = () => {
+        tail = tailRef.current?.offsetHeight ?? 0;
+        sync();
       };
       ScrollTrigger.create({
         trigger: wrapperRef.current,
@@ -189,7 +223,7 @@ export default function Projects() {
           inView = self.isActive;
         },
         onUpdate: sync,
-        onRefresh: sync,
+        onRefresh: measureTail,
       });
     }, wrapperRef);
     // Every trigger further down the page (Services, the Contact veil, ...)
@@ -212,6 +246,24 @@ export default function Projects() {
       // scroll or a nav jump.
       if (pinRef.current) pinRef.current.style.backgroundColor = scroll < 0 ? "" : PAPER;
 
+      // After the last card lands it carries on up. Its text and panel stay
+      // put until the card's bottom edge comes level with the panel's, then
+      // rise with it (while the stage is stuck; after that the page carries
+      // everything). Stacked, the text sits below the cards, so it goes
+      // along straight away.
+      const tail = Math.max(0, galleryState.stuckRange - scrollRange);
+      const past = Math.max(0, scroll - scrollRange);
+      const panel = galleryState.panel;
+      const holdFor = Math.max(0, cardBottom - (panel.y + panel.height));
+      const leaveY = Math.max(0, Math.min(past, tail) - holdFor);
+      if (leaveY !== galleryState.leave.y) {
+        galleryState.leave.y = leaveY;
+        galleryState.leave.alpha = 1;
+        if (textClipRef.current) {
+          textClipRef.current.style.transform = leaveY ? `translateY(${-leaveY}px)` : "";
+        }
+      }
+
       const pitch = pitchRef.current;
       if (pitch > 0) {
         const along = (scroll - scrollForCard(0, scrollRange, pitch)) / pitch;
@@ -223,7 +275,14 @@ export default function Projects() {
       }
 
       const settleRaw = gsap.utils.clamp(0, 1, scroll / settleDistance);
-      setRevealed(reducedMotion || settleRaw > TEXT_REVEAL_AT);
+      // Stacked, the text is tied to the first card instead: it's showing
+      // before the card comes in.
+      const textIn =
+        isMobile && pitch > 0
+          ? scroll >=
+            scrollForCard(0, scrollRange, pitch) - cardEnterLead - window.innerHeight * STACKED_TEXT_LEAD_VH
+          : settleRaw > TEXT_REVEAL_AT;
+      setRevealed(reducedMotion || textIn);
 
       if (labelRef.current) {
         const settle = reducedMotion ? 1 : settleRaw * settleRaw * (3 - 2 * settleRaw);
@@ -258,10 +317,60 @@ export default function Projects() {
       cancelled = true;
       gsap.ticker.remove(onTick);
       window.removeEventListener("resize", measure);
+      columnObserver.disconnect();
+      cancelAnimationFrame(measureFrame);
       ctx.revert();
       galleryState.scroll = 0;
+      galleryState.leave = { y: 0, alpha: 1 };
     };
   }, [reducedMotion, isMobile, labelLeaves]);
+
+  // Stacked: the tallest project's text, and the glass around it, has to fit
+  // between the cards' column and the bottom of the screen. When it doesn't
+  // (short phones, long descriptions), the column gives up the difference,
+  // which makes the cards smaller (see STACKED_COLUMN_HEIGHT).
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const pin = pinRef.current;
+    const column = columnRef.current;
+    const grid = gridRef.current;
+    if (!wrapper || !pin || !column || !grid) return;
+    if (!isMobile) {
+      wrapper.style.removeProperty("--stack-fit");
+      return;
+    }
+
+    let last = "";
+    const fit = () => {
+      const tallest = Math.max(0, ...articleRefs.current.map((article) => article?.offsetHeight ?? 0));
+      const gridPadding = parseFloat(getComputedStyle(grid).paddingTop) || 0;
+      const room =
+        pin.clientHeight - column.offsetTop - gridPadding - tallest - stackedPadding() - STACKED_BOTTOM_GAP;
+      const value = `${Math.floor(Math.max(pin.clientHeight * STACKED_COLUMN_MIN, room))}px`;
+      if (value === last) return;
+      last = value;
+      wrapper.style.setProperty("--stack-fit", value);
+      // The text moved with the column, and the section's height changed
+      // with it, which every trigger further down depends on.
+      placePanelRef.current(false);
+      ScrollTrigger.refresh();
+    };
+
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
+    observer.observe(pin);
+    articleRefs.current.forEach((article) => article && observer.observe(article));
+    fit();
+
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      wrapper.style.removeProperty("--stack-fit");
+    };
+  }, [isMobile]);
 
   // The glass panel wraps whichever project's text is showing, resizing as
   // the projects change. The scene draws it from galleryState.panel.
@@ -431,11 +540,19 @@ export default function Projects() {
       className="relative mt-[calc(var(--vh)*-55)] h-[var(--h-mobile)] split:h-[var(--h-desktop)]"
       style={
         {
+          "--stack-col": STACKED_COLUMN_HEIGHT,
           "--h-mobile": SECTION_HEIGHT_MOBILE,
           "--h-desktop": SECTION_HEIGHT_DESKTOP,
         } as React.CSSProperties
       }
     >
+      {/* Only measured: the stuck scroll after the last card lands. */}
+      <div
+        ref={tailRef}
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute left-0 top-0 w-px"
+        style={{ height: `calc(var(--vh) * ${WORK_TAIL_VH})` }}
+      />
       {/* See-through until it sticks (onTick), so it doesn't cover the hero. */}
       <div ref={pinRef} className="sticky top-0 h-[calc(var(--vh)*100)] w-full overflow-hidden">
         {sceneMounted && column && (
@@ -456,7 +573,7 @@ export default function Projects() {
         <div
           ref={columnRef}
           aria-hidden="true"
-          className="pointer-events-none invisible absolute right-0 top-0 h-[calc(var(--svh)*56)] w-full split:right-[6vw] split:h-full split:w-[50vw]"
+          className="pointer-events-none invisible absolute right-0 top-[calc(var(--svh)*5)] h-[var(--stack-col)] w-full split:right-[6vw] split:top-[calc(var(--vh)*5)] split:h-full split:w-[50vw]"
         />
 
         {/* Lines up with the project text, underneath the nav pill wherever
@@ -476,7 +593,7 @@ export default function Projects() {
         <div ref={textClipRef} className="pointer-events-none absolute inset-0 z-10">
           <div
             ref={gridRef}
-            className="pointer-events-none absolute inset-x-[8vw] top-[calc(var(--svh)*56)] grid pt-5 sm:inset-x-[14vw] split:inset-x-auto split:inset-y-0 split:left-[9vw] split:w-[34vw] split:content-center split:pt-20 short:left-[4vw] short:w-[37vw] short:pt-16"
+            className="pointer-events-none absolute inset-x-[8vw] top-[calc(var(--svh)*5_+_var(--stack-col))] grid pt-5 sm:inset-x-[14vw] split:inset-x-auto split:inset-y-0 split:top-[calc(var(--vh)*5)] split:bottom-[calc(var(--vh)*-5)] split:left-[9vw] split:w-[34vw] split:content-center split:pt-20 short:left-[4vw] short:w-[37vw] short:pt-16"
           >
             {projects.map((project, i) => {
               const active = revealed && i === activeIndex;
@@ -495,7 +612,7 @@ export default function Projects() {
                   {/* Phones and short screens: the link sits beside the title,
                       which wraps if it needs the room. */}
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="min-w-0 font-display font-black uppercase leading-[0.85] text-ink [font-variation-settings:'wght'_800,'CNTR'_0] text-[clamp(2.75rem,7.5vw,8rem)] short:text-[2.5rem]">
+                    <h3 className="min-w-0 font-display font-black uppercase leading-[0.85] text-ink [font-variation-settings:'wght'_800,'CNTR'_0] text-[length:max(1.75rem,min(clamp(2.75rem,7.5vw,8rem),calc(var(--svh)*6.5)))] split:text-[clamp(2.75rem,7.5vw,8rem)] short:text-[2.5rem]">
                       {toDisplayGlyphs(project.title)}
                     </h3>
                     {project.url && renderLink(project.url, i, active, "shrink-0 split:hidden short:block")}
@@ -503,10 +620,10 @@ export default function Projects() {
                   <p className="font-mono-label mt-2 text-[11px] text-ink md:mt-3 md:text-xs split:mt-4 split:text-xs short:mt-1">
                     {project.type} — {project.year}
                   </p>
-                  <p className="mt-2 max-w-[52ch] text-pretty split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[0.8125rem] leading-snug text-ink/70 [@media(max-width:639px)_and_(max-height:600px)]:text-[0.71875rem] md:mt-3 md:text-base md:leading-normal split:mt-5 split:text-[clamp(0.9rem,1.15vw,1.125rem)] split:leading-relaxed short:mt-2 short:text-[0.75rem] short:leading-snug">
+                  <p className="mt-2 max-w-[52ch] text-justify hyphens-auto split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[0.8125rem] leading-snug text-ink [@media(max-width:639px)_and_(max-height:600px)]:text-[0.71875rem] md:mt-3 md:text-base md:leading-normal split:mt-5 split:text-[clamp(0.9rem,1.15vw,1.125rem)] split:leading-relaxed short:mt-2 short:text-[0.75rem] short:leading-snug">
                     {project.description}
                   </p>
-                  <p className="mt-2 max-w-[52ch] font-mono split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[11px] leading-relaxed text-muted md:mt-3 md:text-xs split:mt-5 split:text-xs split:leading-relaxed short:mt-1.5 short:text-[10px]">
+                  <p className="mt-2 max-w-[52ch] font-mono split:max-w-[max(var(--title-w,52ch),22rem)] short:max-w-[52ch] text-[11px] leading-relaxed text-ink md:mt-3 md:text-xs split:mt-5 split:text-xs split:leading-relaxed short:mt-1.5 short:text-[10px]">
                     {project.tags.join(" / ")}
                   </p>
                   {project.url && renderLink(project.url, i, active, "hidden split:block split:mt-7 split:self-start short:hidden")}
@@ -514,15 +631,6 @@ export default function Projects() {
               );
             })}
           </div>
-        </div>
-
-        <div
-          aria-hidden="true"
-          className={`font-mono-label pointer-events-none absolute bottom-8 left-[9vw] z-10 hidden text-xs text-ink transition-opacity duration-500 split:flex short:hidden ${
-            revealed ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          {pad(activeIndex + 1)} / {pad(PROJECT_COUNT)}
         </div>
       </div>
     </section>

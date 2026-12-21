@@ -11,11 +11,6 @@ import LoadingVisual from "@/components/preloader/LoadingVisual";
 const FILL_DURATION = 0.55;
 const REVEAL_DELAY = 0.15;
 
-const CONTACT_SETTLE_SCROLL = 300;
-// On touch the nav lands deep into Contact's sticky scroll range, just before
-// its content starts fading out (CONTENT_FADE_FROM = 0.82 in Contact.tsx).
-const CONTACT_TOUCH_LANDING = 0.7;
-
 export default function SectionTransitionOverlay() {
   const rootRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef(0);
@@ -66,13 +61,8 @@ export default function SectionTransitionOverlay() {
       if (!el) return;
       // Measure against the real window scroll: after a native touch fling,
       // Lenis's own scroll value can lag behind, which made element targets
-      // land short. Contact also goes straight past its transition veil.
-      let top = el.getBoundingClientRect().top + window.scrollY;
-      if (target === "#contact") {
-        top += isTouch
-          ? (el.offsetHeight - window.innerHeight) * CONTACT_TOUCH_LANDING
-          : CONTACT_SETTLE_SCROLL;
-      }
+      // land short.
+      const top = el.getBoundingClientRect().top + window.scrollY;
       if (lenis) {
         lenis.scrollTo(top, { immediate: true, force: true });
       } else {
@@ -139,7 +129,7 @@ export default function SectionTransitionOverlay() {
     return () => {
       tl.kill();
     };
-  }, [active, isTouch]);
+  }, [active]);
 
   if (!active) return null;
 

@@ -14,6 +14,11 @@ export { STACKED_QUERY as VERTICAL_QUERY } from "./breakpoints";
 // (svh). Mirrored by the column's classes in Projects.tsx.
 const COLUMN_VW = 50;
 const MOBILE_COLUMN_SVH = 56;
+// Stacked, the column gives up height when the project text below it needs
+// the room (short phones, long descriptions): Projects.tsx measures the text
+// and sets --stack-fit, the most the column can have. Set as --stack-col on
+// the section, and used by the column, the text and the section's height.
+export const STACKED_COLUMN_HEIGHT = `min(var(--svh) * ${MOBILE_COLUMN_SVH}, var(--stack-fit, 100000px))`;
 
 const CARD_RATIO = 9 / 16;
 const CARD_COLUMN_FRACTION = 0.88;
@@ -44,11 +49,22 @@ const STRIP_PER_CARD_WIDTH = CARD_RATIO / 2 + (PROJECT_COUNT - 1) * (CARD_RATIO 
 const cssCardWidth = (columnVw: number, columnHeight: string) =>
   `min(${columnVw * CARD_COLUMN_FRACTION}vw, ${columnHeight} * ${CARD_MAX_HEIGHT_FRACTION / CARD_RATIO})`;
 
-export const SECTION_HEIGHT_DESKTOP = `calc(var(--vh) * 150 + ${cssCardWidth(COLUMN_VW, "var(--vh) * 100")} * ${STRIP_PER_CARD_WIDTH})`;
-export const SECTION_HEIGHT_MOBILE = `calc(var(--vh) * 100 + var(--svh) * ${MOBILE_COLUMN_SVH / 2} + ${cssCardWidth(100, `var(--svh) * ${MOBILE_COLUMN_SVH}`)} * ${STRIP_PER_CARD_WIDTH})`;
+// After the last card has landed in the center the stage stays stuck this
+// much longer (in vh): the last card carries on up and away while the
+// background flattens into the Services grid (ContourField), and only then
+// does the stage leave.
+export const WORK_TAIL_VH = 12;
+
+export const SECTION_HEIGHT_DESKTOP = `calc(var(--vh) * ${150 + WORK_TAIL_VH} + ${cssCardWidth(COLUMN_VW, "var(--vh) * 100")} * ${STRIP_PER_CARD_WIDTH})`;
+// Stacked (phones, tablets): extra scroll before the strip starts moving, so
+// the first card comes in after the label has settled and the project text
+// is already showing, instead of rising in along with the stage.
+const STACKED_CARD_DELAY_VH = 40;
+export const SECTION_HEIGHT_MOBILE = `calc(var(--vh) * ${100 + STACKED_CARD_DELAY_VH + WORK_TAIL_VH} + var(--stack-col) * 0.5 + ${cssCardWidth(100, "var(--stack-col)")} * ${STRIP_PER_CARD_WIDTH})`;
 
 // How far card `i` sits below the column's center, in px along the strip. The
-// last card lands exactly on the center when the section's scroll runs out.
+// last card lands exactly on the center at `scrollRange`, the tail
+// (WORK_TAIL_VH) before the stage unsticks.
 export function cardOffset(i: number, scroll: number, scrollRange: number, pitch: number) {
   return scrollRange - scroll - (PROJECT_COUNT - 1 - i) * pitch;
 }
@@ -100,4 +116,21 @@ export function bendStrip(s: number, columnHeight: number, out: BendPoint) {
   out.z = -(radius * (1 - Math.cos(angle)) + rest * Math.sin(angle));
   out.amount = angle / BEND_MAX_ANGLE;
   return out;
+}
+
+// How far from the column's center, along the strip, a point is when it
+// first shows at the column's edge: the bend and the perspective pull the
+// strip in, so that's a little further than half the column.
+export function stripVisibleReach(columnHeight: number) {
+  const point: BendPoint = { y: 0, z: 0, amount: 0 };
+  const distance = columnHeight * CAMERA_DISTANCE;
+  let lo = 0;
+  let hi = columnHeight * 2;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    bendStrip(mid, columnHeight, point);
+    if ((point.y * distance) / (distance - point.z) < columnHeight / 2) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }

@@ -6,18 +6,25 @@ import { lenisState } from "@/lib/lenisState";
 import { useMediaQuery, useReducedMotion } from "@/lib/useMediaQuery";
 import type { ServiceClusterData } from "../servicesData";
 import ServiceCard from "./ServiceCard";
+import GlassLensFilter from "@/components/ui/GlassLensFilter";
 import { SERVICE_DEMOS } from "./demos";
 import "./stack.css";
 
 // Matches the `@media (max-height: 540px)` block in stack.css, where cards
 // stop stacking and steps are picked by tapping instead of scrolling.
 const COMPACT_QUERY = "(max-height: 540px)";
+// Phones, stacking: cards are only as tall as their content (see stack.css).
+const PHONE_QUERY = "(max-width: 767px) and (min-height: 541px)";
 const COVERED_SCALE = 0.92;
 const COVERED_SHADE = 0.55;
+// The covered card's content fades out as the next card slides over it:
+// slowly while only the bottom of it is covered, gone by the time the new
+// card docks.
+const COVERED_FADE_EASE = "power1.in";
 
 interface ServiceStackProps {
   clusters: ServiceClusterData[];
-  onActive: (index: number) => void;
+  onActive?: (index: number) => void;
 }
 
 export default function ServiceStack({ clusters, onActive }: ServiceStackProps) {
@@ -36,6 +43,9 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
   const [inView, setInView] = useState(false);
   const reducedMotion = useReducedMotion();
   const compact = useMediaQuery(COMPACT_QUERY);
+
+  const getFirstCard = useCallback(() => cardRefs.current[0] ?? null, []);
+  const getRoot = useCallback(() => rootRef.current, []);
 
   const scenes = useMemo(() => clusters.map((c) => SERVICE_DEMOS[c.index]?.() ?? []), [clusters]);
 
@@ -83,12 +93,12 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
             start: "top 55%",
             onEnter: () => {
               setActiveCard(i);
-              onActiveRef.current(i);
+              onActiveRef.current?.(i);
             },
             onLeaveBack: () => {
               const prev = Math.max(0, i - 1);
               setActiveCard(prev);
-              onActiveRef.current(prev);
+              onActiveRef.current?.(prev);
             },
           });
 
@@ -117,22 +127,35 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
             onRefresh: (self) => apply(self.progress),
           });
 
-          // The card sliding in pushes the previous one back.
+          // The card sliding in pushes the previous one back, and the
+          // previous one's content fades out underneath it: the glass is
+          // see-through, and that content showing through got in the way of
+          // reading the new card. Its glass shell stays, so the stack's
+          // edges still show above. The fade isn't motion, so it runs with
+          // reduced motion too.
           const prevCard = cardRefs.current[i - 1];
           const prevShade = shadeRefs.current[i - 1];
-          if (i > 0 && prevCard && prevShade && !reducedMotion) {
-            gsap
-              .timeline({
-                scrollTrigger: {
-                  trigger: sentinel,
-                  start: "top bottom",
-                  end: () => `top ${dockTop()}px`,
-                  scrub: true,
-                  invalidateOnRefresh: true,
-                },
-              })
-              .fromTo(prevCard, { scale: 1 }, { scale: COVERED_SCALE, ease: "none" }, 0)
-              .fromTo(prevShade, { opacity: 0 }, { opacity: COVERED_SHADE, ease: "none" }, 0);
+          if (i > 0 && prevCard && prevShade) {
+            const prevContent = Array.from(prevCard.children).filter((el) => el !== prevShade);
+            const cover = gsap.timeline({
+              scrollTrigger: {
+                trigger: sentinel,
+                start: "top bottom",
+                end: () => `top ${dockTop()}px`,
+                scrub: true,
+                invalidateOnRefresh: true,
+              },
+            });
+            // autoAlpha, not opacity: once faded out the content also gets
+            // `visibility: hidden`. At opacity 0 it was still painted, and
+            // Chromium re-rasterising the glass (e.g. when the cursor left
+            // the window) flashed the covered card's live preview through.
+            cover.fromTo(prevContent, { autoAlpha: 1 }, { autoAlpha: 0, ease: COVERED_FADE_EASE }, 0);
+            if (!reducedMotion) {
+              cover
+                .fromTo(prevCard, { scale: 1 }, { scale: COVERED_SCALE, ease: "none" }, 0)
+                .fromTo(prevShade, { opacity: 0 }, { opacity: COVERED_SHADE, ease: "none" }, 0);
+            }
           }
         });
       }, root);
@@ -150,6 +173,47 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
       stepTriggers.current = [];
     };
   }, [clusters, compact, reducedMotion, setStepFor]);
+
+  // Phones: every card gets the tallest one's height, so a shorter card
+  // sliding over a taller one covers it completely.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const query = window.matchMedia(PHONE_QUERY);
+    let last = "";
+    const equalize = () => {
+      let value = "";
+      if (query.matches) {
+        root.style.removeProperty("--svc-card-min");
+        const tallest = Math.max(0, ...cardRefs.current.map((card) => card?.offsetHeight ?? 0));
+        value = `${Math.ceil(tallest)}px`;
+        root.style.setProperty("--svc-card-min", value);
+      } else {
+        root.style.removeProperty("--svc-card-min");
+      }
+      if (value === last) return;
+      last = value;
+      // The cards' heights set the stack's, which every trigger from here
+      // down depends on.
+      ScrollTrigger.refresh();
+    };
+
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(equalize);
+    };
+    equalize();
+    window.addEventListener("resize", schedule);
+    query.addEventListener("change", schedule);
+    document.fonts?.ready.then(schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedule);
+      query.removeEventListener("change", schedule);
+      root.style.removeProperty("--svc-card-min");
+    };
+  }, [clusters]);
 
   const selectStep = useCallback(
     (card: number, step: number) => {
@@ -176,6 +240,7 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
       className="svc-stack mx-auto max-w-[1320px] px-3 sm:px-6 lg:px-10"
       style={{ "--last": clusters.length - 1 } as CSSProperties}
     >
+      <GlassLensFilter id="svc-glass-lens" getCard={getFirstCard} getRoot={getRoot} />
       {/* Cards must stay siblings in one container so earlier ones remain
           docked (sticky) underneath while later ones slide over them. */}
       {clusters.map((cluster, i) => (

@@ -72,6 +72,34 @@
   }
 }
 
+/* Phones (stacking): cards don't take the whole screen. The preview gets a
+   fixed, shorter height and the card is only as tall as its content, so the
+   text sits right under the preview. All cards share the tallest one's
+   height (--svc-card-min, set by ServiceStack), so a shorter card never
+   leaves the one underneath sticking out. Mirrored by PHONE_QUERY there. */
+@media (max-width: 767px) and (min-height: 541px) {
+  /* Docked in the middle of the screen (the whole stack, offsets included),
+     never higher than under the nav. */
+  .svc-sticky {
+    height: auto;
+    top: calc(
+      max(
+          var(--stack-top),
+          (var(--svh) * 100 - var(--svc-card-min, 0px) - var(--last) * var(--stack-step)) / 2
+        ) +
+        var(--i) * var(--stack-step)
+    );
+  }
+  .svc-stack .svc-card {
+    height: auto;
+    min-height: var(--svc-card-min, 0px);
+  }
+  .svc-card .svc-stage {
+    flex: none;
+    height: clamp(170px, calc(var(--svh) * 36), 320px);
+  }
+}
+
 /* ---------- Card ---------- */
 
 .svc-card {
@@ -81,39 +109,43 @@
   flex-direction: column;
   gap: 14px;
   overflow: hidden;
+  /* The Work section's glass panel (ContourField), matched: 22px corners,
+     no border, the same milky tint (55% white at the top left, 28% at the
+     bottom right) over a 1.6px frosting of whatever is behind (the grid,
+     the card underneath). */
   border-radius: 22px;
-  border: 1px solid rgba(13, 13, 13, 0.08);
   padding: 16px;
-  background:
-    radial-gradient(110% 70% at 100% 0%, var(--accent-15), transparent 62%),
-    radial-gradient(80% 60% at 0% 100%, rgba(255, 255, 255, 0.7), transparent 70%),
-    #fbfaf7;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.28));
+  -webkit-backdrop-filter: blur(1.6px);
+  backdrop-filter: blur(1.6px);
+  /* Its lighting: a white rim glow as wide as its bevel (3% of the screen,
+     18-42px), brightest facing the top left, a fine bright line all the way
+     around and a faint shade just inside the rim. The first shadow isn't
+     part of the glass: it separates the stacked cards. */
   box-shadow:
-    0 -28px 60px -28px rgba(13, 13, 13, 0.22),
-    0 1px 0 rgba(255, 255, 255, 0.8) inset;
+    0 -28px 60px -28px rgba(13, 13, 13, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    inset 1px 1px 0 rgba(255, 255, 255, 1),
+    inset 0 0 clamp(9px, 1.5vw, 21px) clamp(1px, 0.2vw, 3px) rgba(255, 255, 255, 0.9),
+    inset 0 0 clamp(18px, 3vw, 42px) clamp(4px, 0.6vw, 9px) rgba(13, 13, 13, 0.035);
   transform-origin: 50% 0;
   will-change: transform;
 }
-.svc-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  opacity: 0.75;
+/* Chromium: the lens and its color fringing too (GlassLensFilter), bending
+   what's behind towards the rim before the frosting. */
+.svc-stack[data-glass-lens="on"] .svc-card {
+  backdrop-filter: url(#svc-glass-lens) blur(1.6px);
 }
 @media (min-width: 640px) {
   .svc-card {
     padding: 22px;
     gap: 18px;
-    border-radius: 28px;
   }
 }
 @media (min-width: 1024px) {
   .svc-card {
     padding: clamp(22px, 3.2vh, 34px);
     gap: clamp(16px, 2.6vh, 28px);
-    border-radius: 34px;
   }
 }
 

@@ -102,7 +102,7 @@ export default function ServiceCard({
                       <span className="svc-item-title">{item.title}</span>
                       <span className="svc-item-body">
                         <span className="overflow-hidden">
-                          <span className="block max-w-md pt-2.5 text-sm leading-relaxed text-ink">
+                          <span className="block max-w-md pt-2.5 text-justify text-sm leading-relaxed text-ink hyphens-auto">
                             {item.description ?? item.detail}
                           </span>
                         </span>
@@ -149,7 +149,7 @@ export default function ServiceCard({
               {data.items.map((item, i) => (
                 <div key={item.title} data-active={i === step} aria-hidden={i !== step}>
                   <div className="text-[1.05rem] font-medium leading-snug text-ink sm:text-xl">{item.title}</div>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-ink sm:text-[15px]">
+                  <p className="mt-1.5 text-justify text-[13px] leading-relaxed text-ink hyphens-auto sm:text-[15px]">
                     {item.description ?? item.detail}
                   </p>
                 </div>

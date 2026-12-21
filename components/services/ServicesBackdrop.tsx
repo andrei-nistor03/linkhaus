@@ -5,11 +5,6 @@ import { gsap, ScrollTrigger, registerGsap } from "@/lib/gsap";
 import { useIsTouch, useReducedMotion } from "@/lib/useMediaQuery";
 import { GRID_MAJOR_RATIO, hexToRgba } from "@/lib/gridTheme";
 
-interface ServicesBackdropProps {
-  activeIndex: number;
-  accents: string[];
-}
-
 const GRID_TILE = 64;
 const GRID_MAJOR_TILE = GRID_TILE * GRID_MAJOR_RATIO;
 // The shared grid colours are too pale on paper, so these lines use ink.
@@ -19,22 +14,31 @@ const GRID_MAJOR_DIM = hexToRgba(GRID_INK, 0.48);
 const GRID_MINOR_LIT = hexToRgba(GRID_INK, 0.64);
 const GRID_MAJOR_LIT = hexToRgba(GRID_INK, 0.96);
 
-export default function ServicesBackdrop({ activeIndex, accents }: ServicesBackdropProps) {
+// How fast the grid drifts relative to the page while the section is pinned
+// under the viewport (1 = scrolls with the page, 0 = locked in place).
+const PARALLAX_SPEED = 0.5;
+
+// The handover from Work: its contours thin out to plain paper as it leaves
+// (ContourField), the Services heading sits in that clean band, and the grid
+// only fades in from just above the heading's end (--head-end, measured by
+// Services.tsx) to a little below it.
+const GRID_MASK = [
+  "linear-gradient(to bottom, transparent 0, transparent calc(var(--head-end, var(--vh) * 40) - var(--vh) * 8), black calc(var(--head-end, var(--vh) * 40) + var(--vh) * 14), black calc(100% - var(--grid-fade) - var(--vh) * 12), transparent calc(100% - var(--grid-fade) * 0.4 - var(--vh) * 12))",
+  "linear-gradient(to right, transparent, black 30%, black 70%, transparent)",
+].join(", ");
+
+export default function ServicesBackdrop() {
   const containerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const parallaxRef = useRef<HTMLDivElement>(null);
   const gridLightRef = useRef<HTMLDivElement>(null);
-  const glowWrapperRef = useRef<HTMLDivElement>(null);
-  const glowLayerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const isTouch = useIsTouch();
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     registerGsap();
     const container = containerRef.current;
-    const glowWrapper = glowWrapperRef.current;
-    if (!container || !glowWrapper) return;
-
-    let onMove: ((e: PointerEvent) => void) | undefined;
+    if (!container) return;
 
     // The grid spans the whole (very tall) section. Animating it turns it
     // into one giant GPU layer and the moving light mask repaints it every
@@ -62,12 +66,24 @@ export default function ServicesBackdrop({ activeIndex, accents }: ServicesBackd
           gsap.fromTo(
             gridLightRef.current,
             { "--gx": "14%" },
-            { "--gx": "86%", duration: 10, ease: "sine.inOut", yoyo: true, repeat: -1 },
+            {
+              "--gx": "86%",
+              duration: 10,
+              ease: "sine.inOut",
+              yoyo: true,
+              repeat: -1,
+            },
           ),
           gsap.fromTo(
             gridLightRef.current,
             { "--gy": "18%" },
-            { "--gy": "82%", duration: 7, ease: "sine.inOut", yoyo: true, repeat: -1 },
+            {
+              "--gy": "82%",
+              duration: 7,
+              ease: "sine.inOut",
+              yoyo: true,
+              repeat: -1,
+            },
           ),
         );
       }
@@ -78,124 +94,107 @@ export default function ServicesBackdrop({ activeIndex, accents }: ServicesBackd
           trigger: container,
           start: "top bottom",
           end: "bottom top",
-          onToggle: (self) => loops.forEach((t) => (self.isActive ? t.play() : t.pause())),
+          onToggle: (self) =>
+            loops.forEach((t) => (self.isActive ? t.play() : t.pause())),
         });
-      }
-
-      const setGlowX = gsap.quickTo(glowWrapper, "x", { duration: 0.9, ease: "power3.out" });
-      const setGlowY = gsap.quickTo(glowWrapper, "y", { duration: 0.9, ease: "power3.out" });
-
-      if (reducedMotion) {
-        const rect = container.getBoundingClientRect();
-        setGlowX(window.innerWidth / 2 - rect.left);
-        setGlowY(window.innerHeight / 2 - rect.top);
-      } else {
-        onMove = (e: PointerEvent) => {
-          const rect = container.getBoundingClientRect();
-          setGlowX(e.clientX - rect.left);
-          setGlowY(e.clientY - rect.top);
-        };
-        document.addEventListener("pointermove", onMove);
       }
     }, containerRef);
 
-    return () => {
-      if (onMove) document.removeEventListener("pointermove", onMove);
-      ctx.revert();
-    };
+    return () => ctx.revert();
   }, [isTouch, reducedMotion]);
 
+  // Parallax: the grid lives in a viewport-sized sticky layer, so it no longer
+  // races past at page speed. On top of that it drifts slowly with scroll.
+  // The pattern repeats every major tile, so the offset wraps at that size
+  // and the layer only needs one extra tile of height. This layer is only a
+  // viewport tall, so moving it is cheap on phones too.
   useEffect(() => {
-    if (isTouch) return;
-    glowLayerRefs.current.forEach((el, i) => {
-      if (!el) return;
-      gsap.to(el, {
-        opacity: i === activeIndex ? 1 : 0,
-        duration: reducedMotion ? 0.01 : 1.4,
-        ease: "power2.out",
-      });
+    registerGsap();
+    const container = containerRef.current;
+    const layer = parallaxRef.current;
+    if (!container || !layer || reducedMotion) return;
+
+    const setY = gsap.quickSetter(layer, "y", "px");
+    const st = ScrollTrigger.create({
+      trigger: container,
+      start: "top top",
+      end: "bottom top",
+      onUpdate: (self) => {
+        const travelled =
+          Math.max(0, self.scroll() - self.start) * PARALLAX_SPEED;
+        setY(-(travelled % GRID_MAJOR_TILE));
+      },
     });
-  }, [activeIndex, reducedMotion, isTouch]);
+
+    return () => st.kill();
+  }, [reducedMotion]);
 
   return (
-    <div ref={containerRef} className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div
+      ref={containerRef}
+      className="pointer-events-none absolute inset-0 overflow-clip"
+    >
+      {/* Clear behind the heading, fades in just below it, stays at full
+          strength all the way down the card stack and only fades out in the
+          section's bottom padding, once the last card has scrolled away
+          (--grid-fade matches Services.tsx's pb-*). The sides fade. */}
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 [--grid-fade:calc(var(--vh)*7)] sm:[--grid-fade:calc(var(--vh)*8)]"
         style={{
-          maskImage: "radial-gradient(ellipse 65% 55% at 50% 40%, black, transparent 85%)",
-          WebkitMaskImage: "radial-gradient(ellipse 65% 55% at 50% 40%, black, transparent 85%)",
+          maskImage: GRID_MASK,
+          WebkitMaskImage: GRID_MASK,
+          maskComposite: "intersect",
+          WebkitMaskComposite: "source-in",
         }}
       >
-        <div
-          ref={gridRef}
-          className="absolute -inset-16"
-          style={{
-            backgroundImage: [
-              `linear-gradient(${GRID_MAJOR_DIM} 1px, transparent 1px)`,
-              `linear-gradient(90deg, ${GRID_MAJOR_DIM} 1px, transparent 1px)`,
-              `linear-gradient(${GRID_MINOR_DIM} 1px, transparent 1px)`,
-              `linear-gradient(90deg, ${GRID_MINOR_DIM} 1px, transparent 1px)`,
-            ].join(", "),
-            backgroundSize: `${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_TILE}px ${GRID_TILE}px, ${GRID_TILE}px ${GRID_TILE}px`,
-          }}
-        >
-          {!reducedMotion && !isTouch && (
+        {/* Sticky needs `overflow-clip` (not hidden) on the container above,
+            or the container would become the sticky scroll box. */}
+        <div className="sticky top-0 h-[calc(var(--lvh)*100)] overflow-hidden">
+          <div
+            ref={parallaxRef}
+            className="absolute inset-x-0 top-0 will-change-transform"
+            style={{ height: `calc(100% + ${GRID_MAJOR_TILE}px)` }}
+          >
             <div
-              ref={gridLightRef}
-              className="absolute inset-0"
-              style={
-                {
-                  "--gx": "50%",
-                  "--gy": "50%",
-                  backgroundImage: [
-                    `linear-gradient(${GRID_MAJOR_LIT} 1px, transparent 1px)`,
-                    `linear-gradient(90deg, ${GRID_MAJOR_LIT} 1px, transparent 1px)`,
-                    `linear-gradient(${GRID_MINOR_LIT} 1px, transparent 1px)`,
-                    `linear-gradient(90deg, ${GRID_MINOR_LIT} 1px, transparent 1px)`,
-                  ].join(", "),
-                  backgroundSize: `${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_TILE}px ${GRID_TILE}px, ${GRID_TILE}px ${GRID_TILE}px`,
-                  maskImage:
-                    "radial-gradient(ellipse 26% 22% at var(--gx) var(--gy), black, transparent 70%)",
-                  WebkitMaskImage:
-                    "radial-gradient(ellipse 26% 22% at var(--gx) var(--gy), black, transparent 70%)",
-                } as CSSProperties
-              }
-            />
-          )}
+              ref={gridRef}
+              className="absolute -inset-16"
+              style={{
+                backgroundImage: [
+                  `linear-gradient(${GRID_MAJOR_DIM} 1px, transparent 1px)`,
+                  `linear-gradient(90deg, ${GRID_MAJOR_DIM} 1px, transparent 1px)`,
+                  `linear-gradient(${GRID_MINOR_DIM} 1px, transparent 1px)`,
+                  `linear-gradient(90deg, ${GRID_MINOR_DIM} 1px, transparent 1px)`,
+                ].join(", "),
+                backgroundSize: `${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_TILE}px ${GRID_TILE}px, ${GRID_TILE}px ${GRID_TILE}px`,
+              }}
+            >
+              {!reducedMotion && !isTouch && (
+                <div
+                  ref={gridLightRef}
+                  className="absolute inset-0"
+                  style={
+                    {
+                      "--gx": "50%",
+                      "--gy": "50%",
+                      backgroundImage: [
+                        `linear-gradient(${GRID_MAJOR_LIT} 1px, transparent 1px)`,
+                        `linear-gradient(90deg, ${GRID_MAJOR_LIT} 1px, transparent 1px)`,
+                        `linear-gradient(${GRID_MINOR_LIT} 1px, transparent 1px)`,
+                        `linear-gradient(90deg, ${GRID_MINOR_LIT} 1px, transparent 1px)`,
+                      ].join(", "),
+                      backgroundSize: `${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_MAJOR_TILE}px ${GRID_MAJOR_TILE}px, ${GRID_TILE}px ${GRID_TILE}px, ${GRID_TILE}px ${GRID_TILE}px`,
+                      maskImage:
+                        "radial-gradient(ellipse 26% 22% at var(--gx) var(--gy), black, transparent 70%)",
+                      WebkitMaskImage:
+                        "radial-gradient(ellipse 26% 22% at var(--gx) var(--gy), black, transparent 70%)",
+                    } as CSSProperties
+                  }
+                />
+              )}
+            </div>
+          </div>
         </div>
       </div>
-
-      {/* A 46rem layer blurred by 70px is a ~50 MB texture on a 3x phone
-          screen (and on touch it sat off-screen anyway), so it's desktop-only. */}
-      {!isTouch && (
-        <div
-          ref={glowWrapperRef}
-          className="absolute left-0 top-0 h-[46rem] w-[46rem] -translate-x-1/2 -translate-y-1/2 rounded-full will-change-transform"
-          style={{ filter: "blur(70px)" }}
-        >
-          {accents.map((color, i) => (
-            <div
-              key={i}
-              ref={(el) => {
-                glowLayerRefs.current[i] = el;
-              }}
-              className="absolute inset-0 rounded-full"
-              style={{
-                background: `radial-gradient(circle, ${color}24 0%, ${color}00 70%)`,
-                opacity: i === activeIndex ? 1 : 0,
-              }}
-            />
-          ))}
-        </div>
-      )}
-
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 60% at 50% 0%, rgba(255,255,255,0.6), transparent 60%)",
-        }}
-      />
     </div>
   );
 }

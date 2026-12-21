@@ -55,8 +55,8 @@ function PixelCamera({ column, clip }: { column: ColumnRect; clip: StripClipUnif
   useFrame(() => {
     // Once the stage unsticks, the view follows the page, so the last card
     // still bends at the screen's own edge rather than the canvas's.
-    const { scroll, scrollRange } = galleryState;
-    const shift = Math.max(0, scroll - scrollRange);
+    const { scroll, stuckRange } = galleryState;
+    const shift = Math.max(0, scroll - stuckRange);
     camera.setViewOffset(fullWidth, fullHeight, fullWidth / 2 - cx, fullHeight / 2 - cy - shift, width, height);
   });
 
@@ -74,12 +74,12 @@ function Strip({ column, clip }: { column: ColumnRect; clip: StripClipUniforms }
   // hover would only catch up on the next mouse move.
   const lastScroll = useRef(0);
   useFrame(({ events }) => {
-    const { scroll, scrollRange } = galleryState;
+    const { scroll, stuckRange } = galleryState;
     if (isTouch || scroll === lastScroll.current) return;
     lastScroll.current = scroll;
     // Only while the canvas is stuck: once it moves, the last pointer position
     // it saw no longer matches where the cursor is over it.
-    if (scroll < 0 || scroll > scrollRange) return;
+    if (scroll < 0 || scroll > stuckRange) return;
     events.update?.();
   });
 

@@ -127,7 +127,7 @@ html.has-custom-cursor button {
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: services-lava 18s ease-in-out infinite;
+    animation: services-lava 9s ease-in-out infinite;
     will-change: background-position;
   }
 }
@@ -186,6 +186,52 @@ html.has-custom-cursor button {
   will-change: transform, opacity;
 }
 
+/* Glass panel, matching the Work section's (ContourField) and the service
+   cards': 22px corners, no border, a milky tint (55% white at the top left,
+   28% at the bottom right) over a 1.6px frosting of what's behind, and its
+   rim lighting. Its edge lens comes from GlassLensFilter (Chromium only):
+   the section rules below switch it on once the filter is ready. */
+.glass-panel {
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.28));
+  -webkit-backdrop-filter: blur(1.6px);
+  backdrop-filter: blur(1.6px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    inset 1px 1px 0 rgba(255, 255, 255, 1),
+    inset 0 0 clamp(9px, 1.5vw, 21px) clamp(1px, 0.2vw, 3px) rgba(255, 255, 255, 0.9),
+    inset 0 0 clamp(18px, 3vw, 42px) clamp(4px, 0.6vw, 9px) rgba(13, 13, 13, 0.035);
+}
+#contact[data-glass-lens="on"] .glass-panel {
+  backdrop-filter: url(#contact-glass-lens) blur(1.6px);
+}
+/* Contact's card sits on a wall of heavy black type, so it gets a thicker
+   milk than the other panels to keep its labels readable. */
+#contact .glass-panel {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.64));
+}
+
+/* Small glass pill (Contact's status and availability lines): the panel's
+   milk, frost and rim lighting, without its edge lens (sized for the card). */
+.glass-pill {
+  border-radius: 9999px;
+  /* Thick milk: these sit on black type, and their text is black. */
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.68));
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    inset 1px 1px 0 rgba(255, 255, 255, 1),
+    inset 0 0 10px 1px rgba(255, 255, 255, 0.85),
+    0 6px 20px -10px rgba(60, 35, 130, 0.25);
+}
+
+/* Contact's headline rows: faded at the sides. */
+.type-rows-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent);
+}
+
 /* Set by usePauseOffscreen on sections that are out of view. */
 [data-offscreen] *,
 [data-offscreen] *::before,
@@ -193,12 +239,56 @@ html.has-custom-cursor button {
   animation-play-state: paused !important;
 }
 
-/* Touch devices: the headline's animated gradient repainted the whole
-   headline every frame; it holds its first frame. */
+/* Touch devices: the animated gradient can't be composited, so the whole
+   headline is repainted for every frame it moves. A lighter version there:
+   two blobs over the base gradient instead of four, a slower cycle, and
+   stepped at 25 updates a second (75 steps per 3s quarter) instead of
+   every frame. At phone size the soft blobs look much the same. */
 @media (pointer: coarse) {
-  .services-lava-text {
-    animation: none;
-    will-change: auto;
+  @supports ((background-clip: text) or (-webkit-background-clip: text)) {
+    .services-lava-text {
+      background-image: radial-gradient(closest-side, #8a5cff, transparent 70%),
+        radial-gradient(closest-side, #ff5fc8, transparent 70%),
+        linear-gradient(120deg, #8a5cff, #2b4bff 35%, #ff5fc8 65%, #5cc8ff);
+      background-size:
+        70% 170%,
+        65% 160%,
+        200% 200%;
+      background-position:
+        10% 20%,
+        85% 25%,
+        0% 50%;
+      animation: services-lava-lite 12s steps(75) infinite;
+      will-change: auto;
+    }
+  }
+}
+
+@keyframes services-lava-lite {
+  0%,
+  100% {
+    background-position:
+      10% 20%,
+      85% 25%,
+      0% 50%;
+  }
+  25% {
+    background-position:
+      65% 65%,
+      15% 70%,
+      50% 40%;
+  }
+  50% {
+    background-position:
+      85% 10%,
+      10% 15%,
+      100% 60%;
+  }
+  75% {
+    background-position:
+      20% 80%,
+      70% 55%,
+      50% 10%;
   }
 }
 

@@ -37,19 +37,30 @@ const REVEAL_SOFTNESS = 320;
 
 // Glass, in CSS px.
 const GLASS_RADIUS = 22;
-// Width of the curved rim, where what's behind gets bent: this on large
-// screens, narrower on small ones so it stays clear of the text.
+// Width of the curved rim that catches the light: this on large screens,
+// narrower on small ones.
 const GLASS_BEVEL = 42;
 const GLASS_BEVEL_MIN = 18;
-// How far past the edge the rim reaches for what it shows, relative to the
-// rim's width.
-const GLASS_REFRACTION = 1.9;
+// The lens, where what's behind gets bent, reaches much further in than the
+// rim: this fraction of the way from the edge to the panel's middle (along
+// its shorter side), never less than the rim.
+const GLASS_LENS_FRACTION = 0.8;
+// How far past the edge the lens reaches for what it shows at the very edge,
+// relative to the lens's width.
+const GLASS_REFRACTION = 0.9;
 // Color fringing at the rim.
 const GLASS_DISPERSION = 8;
 // Frosting: lines seen through the glass are blurred (Gaussian, this radius
 // in CSS px), keeping this much of their darkness at their middle.
-const GLASS_BLUR = 7;
-const GLASS_BLUR_INK = 0.2;
+const GLASS_BLUR = 1.6;
+const GLASS_BLUR_INK = 0.55;
+
+// Handover to Services: as the stage scrolls away, the contours' bottom fade
+// deepens from EDGE_FADE to this fraction of the stage, over this much of a
+// screen of scrolling. They thin out to plain paper, leaving a clean band
+// for the Services heading, below which that section's grid fades in.
+const LEAVE_FADE = 0.55;
+const LEAVE_SPAN = 0.45;
 
 const f = (n: number) => n.toFixed(2);
 
@@ -151,6 +162,8 @@ const fieldFragmentShader = `
   ${terrainGlsl}
   uniform float uTextEdge;
   uniform float uReveal;
+  // Height of the bottom fade, in CSS px.
+  uniform float uBottomFade;
 
   void main() {
     vec2 screen = screenPoint();
@@ -159,12 +172,13 @@ const fieldFragmentShader = `
 
     // A touch lighter behind the project text.
     alpha *= mix(0.7, 1.0, smoothstep(uTextEdge - 200.0, uTextEdge, screen.x));
+
     vec2 center = uCanvas / uDpr * 0.5;
     float reach = length(center) + ${f(REVEAL_SOFTNESS)};
     float front = uReveal * reach;
     alpha *= 1.0 - smoothstep(front - ${f(REVEAL_SOFTNESS)}, front, length(screen - center));
     float y = uCanvas.y / uDpr - screen.y;
-    alpha *= smoothstep(0.0, ${f(EDGE_FADE)}, y);
+    alpha *= smoothstep(0.0, uBottomFade, y);
     alpha *= smoothstep(uCanvas.y / uDpr, uCanvas.y / uDpr - ${f(EDGE_FADE)}, y);
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(vec3(0.051), alpha);
@@ -223,18 +237,28 @@ const glassFragmentShader = `
       : (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
     normal *= sign(local + 1e-4);
 
-    // 1 at the very edge, 0 once past the curved rim.
+    // 1 at the very edge, 0 once past the curved rim (lighting only).
     float rim = clamp(1.0 - depth / uBevel, 0.0, 1.0);
-    float bend = rim * rim;
+    // The lens: 1 at the edge, easing to 0 well inside the panel.
+    // Measured against the panel's shape rounded as much as the lens is wide,
+    // so the bend turns smoothly around the corners instead of creasing
+    // along their diagonals.
+    float lensWidth = max(uBevel, min(halfSize.x, halfSize.y) * ${f(GLASS_LENS_FRACTION)});
+    float lensRadius = min(lensWidth, min(halfSize.x, halfSize.y));
+    vec2 lq = abs(local) - halfSize + lensRadius;
+    float lensDepth = lensRadius - length(max(lq, 0.0));
+    vec2 lensNormal = normalize(max(lq, 1e-4)) * sign(local + 1e-4);
+    float lens = max(lq.x, lq.y) > 0.0 ? clamp(1.0 - lensDepth / lensWidth, 0.0, 1.0) : 0.0;
+    float bend = lens * lens;
 
-    // The rim shows what lies just beyond the edge, pulled inwards.
-    vec2 seen = screen + normal * uBevel * ${f(GLASS_REFRACTION)} * bend;
+    // The lens shows what lies beyond the edge, pulled inwards.
+    vec2 seen = screen + lensNormal * lensWidth * ${f(GLASS_REFRACTION)} * bend;
     float h = contourHeight(seen);
     float w = fwidth(h);
     // Splitting the colors along the bend: a first-order shift of the
     // height, so it costs no extra trips through the noise.
     vec2 slope = vec2(dFdx(h), -dFdy(h)) * uDpr;
-    float spread = dot(slope, normal) * ${f(GLASS_DISPERSION)} * bend;
+    float spread = dot(slope, lensNormal) * ${f(GLASS_DISPERSION)} * bend;
     vec3 ink = vec3(frostedInk(h - spread, w), frostedInk(h, w), frostedInk(h + spread, w));
 
     // A light, milky tint, a little stronger towards the top left.
@@ -279,6 +303,7 @@ export default function ContourField({
           uCanvas: { value: new THREE.Vector2(1, 1) },
           uTextEdge: { value: 0 },
           uReveal: { value: 1 },
+          uBottomFade: { value: EDGE_FADE },
         },
         transparent: true,
         depthTest: false,
@@ -329,16 +354,27 @@ export default function ContourField({
     u.uCanvas.value.set(state.size.width * dpr, state.size.height * dpr);
     u.uTextEdge.value = textEdge;
 
-    const { panel } = galleryState;
-    glassMaterial.uniforms.uPanel.value.set(panel.x, panel.y, panel.width, panel.height);
-    glassMaterial.uniforms.uAlpha.value = panel.alpha;
+    const { panel, leave } = galleryState;
+    glassMaterial.uniforms.uPanel.value.set(panel.x, panel.y - leave.y, panel.width, panel.height);
+    glassMaterial.uniforms.uAlpha.value = panel.alpha * leave.alpha;
     glassMaterial.uniforms.uBevel.value = THREE.MathUtils.clamp(state.size.width * 0.03, GLASS_BEVEL_MIN, GLASS_BEVEL);
-    if (glassRef.current) glassRef.current.visible = panel.alpha > 0.003 && panel.width > 0;
+    if (glassRef.current) glassRef.current.visible = panel.alpha * leave.alpha > 0.003 && panel.width > 0;
 
     // While the stage is stuck the terrain drifts with the scroll; before
     // and after, the stage itself is already moving with the page.
-    const scroll = THREE.MathUtils.clamp(galleryState.scroll, 0, galleryState.scrollRange);
+    const scroll = THREE.MathUtils.clamp(galleryState.scroll, 0, galleryState.stuckRange);
     u.uDrift.value = scroll * DRIFT;
+
+    // Handover to Services: the bottom fade deepens as the stage leaves.
+    // Tied to the scroll, not to time, so it runs with reduced motion too.
+    const height = state.size.height;
+    const leaving = THREE.MathUtils.smoothstep(
+      galleryState.scroll - galleryState.stuckRange,
+      0,
+      height * LEAVE_SPAN,
+    );
+    u.uBottomFade.value = THREE.MathUtils.lerp(EDGE_FADE, height * LEAVE_FADE, leaving);
+
     if (reducedMotion) {
       u.uReveal.value = 1;
       return;
