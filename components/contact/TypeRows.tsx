@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { gsap, registerGsap } from "@/lib/gsap";
 
 // Contact's backdrop: the headline itself, one oversized Thunder row per
@@ -63,6 +63,22 @@ const CNTR_FULL_SPEED = 1500;
 
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
+/** Where the rows are, for the form's WebGL glass (ContactGlass), which
+ *  draws them again behind the form. */
+export interface RowsGlassState {
+  root: HTMLElement;
+  tracks: HTMLElement[];
+  // Which line each row shows.
+  lineOf: number[];
+  // Each row's slide (px) and repeat length (px) right now, and the lean.
+  x: number[];
+  unit: number[];
+  dirs: number[];
+  skew: number;
+  // Goes up whenever the rows are measured again.
+  version: number;
+}
+
 interface TypeRowsProps {
   lines: string[];
   /** Send is hovered (fine pointers): full contrast. */
@@ -74,9 +90,18 @@ interface TypeRowsProps {
   impulseRef: RefObject<number>;
   reducedMotion: boolean;
   isTouch: boolean;
+  glassRef?: MutableRefObject<RowsGlassState | null>;
 }
 
-export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reducedMotion, isTouch }: TypeRowsProps) {
+export default function TypeRows({
+  lines,
+  hoverRef,
+  focusRef,
+  impulseRef,
+  reducedMotion,
+  isTouch,
+  glassRef,
+}: TypeRowsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const trackRefs = useRef<(HTMLDivElement | null)[]>([]);
   const middle = Math.floor(lines.length / 2);
@@ -141,15 +166,30 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
     };
     const unitAt = (i: number) => units0[i] + (units100[i] - units0[i]) * (appliedCntr / 100);
 
+    const glass: RowsGlassState = {
+      root,
+      tracks,
+      lineOf: tracks.map((_, i) => lineOf(i)),
+      x: tracks.map(() => 0),
+      unit: tracks.map(() => 1),
+      dirs,
+      skew: 0,
+      version: 0,
+    };
+    if (glassRef) glassRef.current = glass;
+
     let skew = 0;
     const place = () => {
       tracks.forEach((t, i) => {
         if (!visible[i]) return;
         const frac = phases[i] - Math.floor(phases[i]);
         const x = -frac * unitAt(i);
+        glass.x[i] = x;
+        glass.unit[i] = unitAt(i);
         const lean = skew ? ` skewX(${(-dirs[i] * skew).toFixed(2)}deg)` : "";
         t.style.transform = `translate3d(${x.toFixed(2)}px,0,0)${lean}`;
       });
+      glass.skew = skew;
     };
 
     measure();
@@ -158,13 +198,17 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
     const onResize = () => {
       measure();
       place();
+      glass.version++;
     };
     const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(root);
     document.fonts?.ready.then(onResize);
 
     if (reducedMotion) {
-      return () => resizeObserver.disconnect();
+      return () => {
+        if (glassRef?.current === glass) glassRef.current = null;
+        resizeObserver.disconnect();
+      };
     }
 
     let lastY = window.scrollY;
@@ -227,7 +271,9 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
       if (running) return;
       running = true;
       lastY = window.scrollY;
-      gsap.ticker.add(tick);
+      // First on the ticker: the form's glass draws the rows where they are
+      // this frame.
+      gsap.ticker.add(tick, false, true);
     };
     const stop = () => {
       if (!running) return;
@@ -240,6 +286,7 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
     visibility.observe(root);
 
     return () => {
+      if (glassRef?.current === glass) glassRef.current = null;
       stop();
       visibility.disconnect();
       resizeObserver.disconnect();
@@ -249,7 +296,7 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
         t.style.willChange = "";
       });
     };
-  }, [lines, reducedMotion, isTouch, hoverRef, focusRef, impulseRef]);
+  }, [lines, reducedMotion, isTouch, hoverRef, focusRef, impulseRef, glassRef]);
 
   return (
     <div

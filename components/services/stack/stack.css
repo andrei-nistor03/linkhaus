@@ -136,6 +136,11 @@
 .svc-stack[data-glass-lens="on"] .svc-card {
   backdrop-filter: url(#svc-glass-lens) blur(1.6px);
 }
+/* Elsewhere the glass is drawn in WebGL, inside the card (ServiceGlass). */
+.svc-stack[data-glass="webgl"] .svc-card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* Fully covered by the next card (ServiceStack): only a strip under the
    shade still shows, so its glass is dropped rather than recomputed under
    every card stacked on top of it. */

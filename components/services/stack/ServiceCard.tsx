@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { ServiceClusterData } from "../servicesData";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { toDisplayGlyphs } from "@/lib/i18n/displayGlyphs";
+import ServiceGlass from "./ServiceGlass";
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
@@ -24,6 +25,8 @@ interface ServiceCardProps {
   stickyRef: (el: HTMLDivElement | null) => void;
   cardRef: (el: HTMLElement | null) => void;
   shadeRef: (el: HTMLDivElement | null) => void;
+  // Draw the glass in WebGL (ServiceGlass) rather than with backdrop-filter.
+  webglGlass: boolean;
 }
 
 function readableInk(hex: string) {
@@ -51,6 +54,7 @@ export default function ServiceCard({
   stickyRef,
   cardRef,
   shadeRef,
+  webglGlass,
 }: ServiceCardProps) {
   const { dict } = useI18n();
   const titleId = `svc-card-${data.index}`;
@@ -65,6 +69,7 @@ export default function ServiceCard({
     <div ref={stickyRef} className="svc-sticky" style={{ "--i": position } as Vars}>
       <article ref={cardRef} className="svc-card" style={accentVars} aria-labelledby={titleId}>
         <div ref={shadeRef} className="svc-shade" aria-hidden="true" />
+        {webglGlass && <ServiceGlass />}
 
         <header>
           <div className="font-mono-label flex items-center gap-3 text-[10px] text-ink/40">

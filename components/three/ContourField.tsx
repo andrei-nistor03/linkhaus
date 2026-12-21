@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { galleryState } from "@/lib/galleryState";
 import { BACKGROUND_PARALLAX } from "@/lib/galleryLayout";
+import { GLASS_BEVEL, glassBevel, glassGlsl } from "@/lib/glassGlsl";
 
 // Topographic contour lines behind the cards, drawn flat across the whole
 // stage (only the cards bend). The terrain reshapes very slowly, drifts up a
@@ -35,24 +36,8 @@ const REVEAL_TO = -0.2;
 // Width of the soft front of that spreading edge, in CSS px.
 const REVEAL_SOFTNESS = 320;
 
-// Glass, in CSS px.
-const GLASS_RADIUS = 22;
-// Width of the curved rim that catches the light: this on large screens,
-// narrower on small ones.
-const GLASS_BEVEL = 42;
-const GLASS_BEVEL_MIN = 18;
-// The lens, where what's behind gets bent, reaches much further in than the
-// rim: this fraction of the way from the edge to the panel's middle (along
-// its shorter side), never less than the rim.
-const GLASS_LENS_FRACTION = 0.8;
-// How far past the edge the lens reaches for what it shows at the very edge,
-// relative to the lens's width.
-const GLASS_REFRACTION = 0.9;
-// Color fringing at the rim.
-const GLASS_DISPERSION = 8;
-// Frosting: lines seen through the glass are blurred (Gaussian, this radius
-// in CSS px), keeping this much of their darkness at their middle.
-const GLASS_BLUR = 1.6;
+// Glass: shape, lens and lighting are shared (lib/glassGlsl). Lines seen
+// through it keep this much of their darkness at their middle.
 const GLASS_BLUR_INK = 0.55;
 
 // Handover to Services: as the stage scrolls away, the contours' bottom fade
@@ -200,15 +185,11 @@ const glassVertexShader = `
 
 const glassFragmentShader = `
   ${terrainGlsl}
+  ${glassGlsl}
   // x, y (top-left), width, height, in CSS px.
   uniform vec4 uPanel;
   uniform float uAlpha;
-
-  const vec3 PAPER = vec3(0.961, 0.953, 0.933);
-  const vec3 INK = vec3(0.051);
-  const float RADIUS = ${f(GLASS_RADIUS)};
   uniform float uBevel;
-  const float BLUR = ${f(GLASS_BLUR)};
 
   // A contour line seen through frosted glass: the same lines, spread out
   // into soft bands. Distance to the nearest line, in px, through a
@@ -217,66 +198,33 @@ const glassFragmentShader = `
   float frostedInk(float h, float w) {
     float d = abs(fract(h - 0.5) - 0.5) / max(w, 1e-4);
     float index = step(abs(mod(floor(h + 0.5), 5.0)), 0.5);
-    float sigma = BLUR * uDpr * mix(1.0, 1.3, index);
+    float sigma = GLASS_BLUR * uDpr * mix(1.0, 1.3, index);
     return exp(-0.5 * d * d / (sigma * sigma)) * mix(0.17, 0.34, index) * ${f(GLASS_BLUR_INK)};
   }
 
   void main() {
     vec2 screen = screenPoint();
     vec2 halfSize = uPanel.zw * 0.5;
-    vec2 local = screen - (uPanel.xy + halfSize);
-    float radius = min(RADIUS, min(halfSize.x, halfSize.y));
-    vec2 q = abs(local) - halfSize + radius;
-    // Signed distance to the rounded edge: negative inside.
-    float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-    float depth = -edge;
+    Glass g = glassShape(screen - (uPanel.xy + halfSize), halfSize, uBevel);
 
-    // Outward direction of the nearest edge (diagonal around the corners).
-    vec2 normal = max(q.x, q.y) > 0.0
-      ? normalize(max(q, 0.0))
-      : (q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-    normal *= sign(local + 1e-4);
-
-    // 1 at the very edge, 0 once past the curved rim (lighting only).
-    float rim = clamp(1.0 - depth / uBevel, 0.0, 1.0);
-    // The lens: 1 at the edge, easing to 0 well inside the panel.
-    // Measured against the panel's shape rounded as much as the lens is wide,
-    // so the bend turns smoothly around the corners instead of creasing
-    // along their diagonals.
-    float lensWidth = max(uBevel, min(halfSize.x, halfSize.y) * ${f(GLASS_LENS_FRACTION)});
-    float lensRadius = min(lensWidth, min(halfSize.x, halfSize.y));
-    vec2 lq = abs(local) - halfSize + lensRadius;
-    float lensDepth = lensRadius - length(max(lq, 0.0));
-    vec2 lensNormal = normalize(max(lq, 1e-4)) * sign(local + 1e-4);
-    float lens = max(lq.x, lq.y) > 0.0 ? clamp(1.0 - lensDepth / lensWidth, 0.0, 1.0) : 0.0;
-    float bend = lens * lens;
-
-    // The lens shows what lies beyond the edge, pulled inwards.
-    vec2 seen = screen + lensNormal * lensWidth * ${f(GLASS_REFRACTION)} * bend;
-    float h = contourHeight(seen);
+    // The map is the only thing behind, so it's worked out again where the
+    // lens looks.
+    float h = contourHeight(glassSeen(screen, g));
     float w = fwidth(h);
     // Splitting the colors along the bend: a first-order shift of the
     // height, so it costs no extra trips through the noise.
     vec2 slope = vec2(dFdx(h), -dFdy(h)) * uDpr;
-    float spread = dot(slope, lensNormal) * ${f(GLASS_DISPERSION)} * bend;
+    float spread = dot(slope, g.lensNormal) * GLASS_DISPERSION * g.bend;
     vec3 ink = vec3(frostedInk(h - spread, w), frostedInk(h, w), frostedInk(h + spread, w));
 
     // A light, milky tint, a little stronger towards the top left.
     vec2 uv = (screen - uPanel.xy) / max(uPanel.zw, vec2(1.0));
-    float tint = mix(0.55, 0.28, clamp((uv.x + uv.y) * 0.5, 0.0, 1.0));
-    vec3 color = mix(PAPER, vec3(1.0), tint);
-    color = mix(color, INK, ink);
+    float tint = mix(0.55, 0.28, glassDiagonal(uv));
+    vec3 color = mix(GLASS_PAPER, vec3(1.0), tint);
+    color = mix(color, GLASS_INK, ink);
+    color = glassLight(color, g);
 
-    // Light catching the curved rim, brightest where it faces the top left
-    // or the bottom right, plus a fine bright line all the way around.
-    vec2 light = normalize(vec2(-0.6, -0.8));
-    float facing = abs(dot(normal, light));
-    color += pow(rim, 5.0) * (0.35 + 0.65 * facing * facing) * 0.75;
-    color += smoothstep(1.4, 0.0, depth) * 0.35;
-    // The inner part of the rim curves away from the light: a faint shade.
-    color -= smoothstep(0.0, 1.0, rim) * (1.0 - rim) * 0.05;
-
-    float coverage = clamp(0.5 - edge, 0.0, 1.0) * uAlpha;
+    float coverage = clamp(0.5 - g.edge, 0.0, 1.0) * uAlpha;
     if (coverage < 0.003) discard;
     gl_FragColor = vec4(min(color, vec3(1.0)), coverage);
   }
@@ -357,7 +305,7 @@ export default function ContourField({
     const { panel, leave } = galleryState;
     glassMaterial.uniforms.uPanel.value.set(panel.x, panel.y - leave.y, panel.width, panel.height);
     glassMaterial.uniforms.uAlpha.value = panel.alpha * leave.alpha;
-    glassMaterial.uniforms.uBevel.value = THREE.MathUtils.clamp(state.size.width * 0.03, GLASS_BEVEL_MIN, GLASS_BEVEL);
+    glassMaterial.uniforms.uBevel.value = glassBevel(state.size.width);
     if (glassRef.current) glassRef.current.visible = panel.alpha * leave.alpha > 0.003 && panel.width > 0;
 
     // While the stage is stuck the terrain drifts with the scroll; before

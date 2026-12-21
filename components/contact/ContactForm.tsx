@@ -27,6 +27,8 @@ interface ContactFormProps {
   onSubmitLeave: () => void;
   /** A message went through: the section celebrates. */
   onSent?: () => void;
+  /** The panel's glass, when it's drawn in WebGL (ContactGlass). */
+  glass?: React.ReactNode;
 }
 
 export default function ContactForm({
@@ -36,6 +38,7 @@ export default function ContactForm({
   onSubmitEnter,
   onSubmitLeave,
   onSent,
+  glass,
 }: ContactFormProps) {
   const f = copy.form;
   const [status, setStatus] = useState<Status>("idle");
@@ -214,6 +217,7 @@ export default function ContactForm({
 
   return (
     <div ref={ref} className="glass-panel relative w-full p-2 sm:p-4">
+      {glass}
       {/* Window bar */}
       <div className="hidden items-center justify-between px-3 pb-2 pt-2 sm:flex">
         <span className="flex gap-1.5" aria-hidden="true">

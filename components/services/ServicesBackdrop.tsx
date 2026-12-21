@@ -5,14 +5,17 @@ import { gsap, ScrollTrigger, registerGsap } from "@/lib/gsap";
 import { useIsTouch, useReducedMotion } from "@/lib/useMediaQuery";
 import { GRID_MAJOR_RATIO, hexToRgba } from "@/lib/gridTheme";
 
-const GRID_TILE = 64;
-const GRID_MAJOR_TILE = GRID_TILE * GRID_MAJOR_RATIO;
+export const GRID_TILE = 64;
+export const GRID_MAJOR_TILE = GRID_TILE * GRID_MAJOR_RATIO;
 // The shared grid colours are too pale on paper, so these lines use ink.
 const GRID_INK = "#0d0d0d";
-const GRID_MINOR_DIM = hexToRgba(GRID_INK, 0.28);
-const GRID_MAJOR_DIM = hexToRgba(GRID_INK, 0.48);
-const GRID_MINOR_LIT = hexToRgba(GRID_INK, 0.64);
-const GRID_MAJOR_LIT = hexToRgba(GRID_INK, 0.96);
+// Line strengths, also drawn again behind the service cards' WebGL glass
+// (ServiceGlass).
+export const GRID_ALPHA = { minorDim: 0.28, majorDim: 0.48, minorLit: 0.64, majorLit: 0.96 };
+const GRID_MINOR_DIM = hexToRgba(GRID_INK, GRID_ALPHA.minorDim);
+const GRID_MAJOR_DIM = hexToRgba(GRID_INK, GRID_ALPHA.majorDim);
+const GRID_MINOR_LIT = hexToRgba(GRID_INK, GRID_ALPHA.minorLit);
+const GRID_MAJOR_LIT = hexToRgba(GRID_INK, GRID_ALPHA.majorLit);
 
 // How fast the grid drifts relative to the page while the section is pinned
 // under the viewport (1 = scrolls with the page, 0 = locked in place).
@@ -27,8 +30,17 @@ const GRID_MASK = [
   "linear-gradient(to right, transparent, black 30%, black 70%, transparent)",
 ].join(", ");
 
+// The grid's layers, for the service cards' WebGL glass (ServiceGlass),
+// which draws the grid again behind each card.
+export const servicesGrid: {
+  mask: HTMLElement | null;
+  grid: HTMLElement | null;
+  light: HTMLElement | null;
+} = { mask: null, grid: null, light: null };
+
 export default function ServicesBackdrop() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const maskRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const parallaxRef = useRef<HTMLDivElement>(null);
   const gridLightRef = useRef<HTMLDivElement>(null);
@@ -103,6 +115,15 @@ export default function ServicesBackdrop() {
     return () => ctx.revert();
   }, [isTouch, reducedMotion]);
 
+  useEffect(() => {
+    servicesGrid.mask = maskRef.current;
+    servicesGrid.grid = gridRef.current;
+    servicesGrid.light = gridLightRef.current;
+    return () => {
+      servicesGrid.mask = servicesGrid.grid = servicesGrid.light = null;
+    };
+  }, [isTouch, reducedMotion]);
+
   // Parallax: the grid lives in a viewport-sized sticky layer, so it no longer
   // races past at page speed. On top of that it drifts slowly with scroll.
   // The pattern repeats every major tile, so the offset wraps at that size
@@ -139,6 +160,7 @@ export default function ServicesBackdrop() {
           section's bottom padding, once the last card has scrolled away
           (--grid-fade matches Services.tsx's pb-*). The sides fade. */}
       <div
+        ref={maskRef}
         className="absolute inset-0 [--grid-fade:calc(var(--vh)*7)] sm:[--grid-fade:calc(var(--vh)*8)]"
         style={{
           maskImage: GRID_MASK,

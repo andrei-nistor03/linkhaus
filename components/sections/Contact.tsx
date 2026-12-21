@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } fr
 import { gsap, registerGsap } from "@/lib/gsap";
 import { isTouchDevice, useIsTouch, useReducedMotion } from "@/lib/useMediaQuery";
 import { usePauseOffscreen } from "@/lib/usePauseOffscreen";
-import TypeRows from "@/components/contact/TypeRows";
+import TypeRows, { type RowsGlassState } from "@/components/contact/TypeRows";
+import ContactGlass from "@/components/contact/ContactGlass";
 import ContactForm from "@/components/contact/ContactForm";
-import GlassLensFilter from "@/components/ui/GlassLensFilter";
+import GlassLensFilter, { useWebGLGlass } from "@/components/ui/GlassLensFilter";
 import WaveLabel from "@/components/ui/WaveLabel";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { toDisplayGlyphs } from "@/lib/i18n/displayGlyphs";
@@ -44,6 +45,8 @@ export default function Contact() {
   const hoverRef = useRef(false);
   const focusRef = useRef(false);
   const impulseRef = useRef(0);
+  const rowsGlassRef = useRef<RowsGlassState | null>(null);
+  const webglGlass = useWebGLGlass();
   const reducedMotion = useReducedMotion();
   const isTouch = useIsTouch();
   const { dict } = useI18n();
@@ -168,7 +171,12 @@ export default function Contact() {
   const windowLabel = dict.nav.links.find((l) => l.href === "#contact")?.label ?? "Contact";
 
   return (
-    <section id="contact" ref={sectionRef} className="relative isolate overflow-hidden bg-paper">
+    <section
+      id="contact"
+      ref={sectionRef}
+      className="relative isolate overflow-hidden bg-paper"
+      data-glass={webglGlass ? "webgl" : undefined}
+    >
       <GlassLensFilter id="contact-glass-lens" getCard={getWindow} getRoot={getSection} />
 
       {/* The rows are decorative; this is the headline for screen readers. */}
@@ -195,6 +203,7 @@ export default function Contact() {
             impulseRef={impulseRef}
             reducedMotion={reducedMotion}
             isTouch={isTouch}
+            glassRef={rowsGlassRef}
           />
           {/* Film grain over the type, under the glass, for print-like depth.
               Touch devices skip the multiply: blending over rows that move
@@ -228,6 +237,7 @@ export default function Contact() {
               ref={windowRef}
               copy={c}
               windowLabel={windowLabel}
+              glass={webglGlass ? <ContactGlass rowsRef={rowsGlassRef} /> : null}
               onSubmitEnter={() => {
                 hoverRef.current = true;
               }}

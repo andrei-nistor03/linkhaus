@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Glass edge distortion for DOM panels (the service cards, the contact
 // form): the same lens as the Work section's glass panel (see ContourField),
@@ -8,8 +8,9 @@ import { useEffect, useRef } from "react";
 // a panel shows what lies beyond its edge, pulled inwards; deeper in, the
 // view is left as it is.
 //
-// Only Chromium renders SVG filters in backdrop-filter. Elsewhere the root
-// never gets data-glass-lens, and the panels keep a plain blur.
+// Only desktop Chromium renders SVG filters in backdrop-filter. Elsewhere
+// (useWebGLGlass) the root never gets data-glass-lens, and the panels draw
+// the same glass in WebGL instead (GlassCanvas).
 
 // Mirrors ContourField: GLASS_BEVEL(_MIN) (3% of the viewport width), its
 // GLASS_LENS_FRACTION and GLASS_REFRACTION.
@@ -27,7 +28,22 @@ const MAP_SCALE = 1 / 3;
 function supportsBackdropSvgFilters() {
   const brands = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData
     ?.brands;
-  return !!brands?.some((b) => b.brand === "Chromium");
+  // Touch screens are left out: Chromium on phones doesn't reliably draw
+  // them either.
+  return !!brands?.some((b) => b.brand === "Chromium") && !window.matchMedia("(pointer: coarse)").matches;
+}
+
+/** Whether the glass panels need drawing in WebGL (GlassCanvas): wherever
+ *  the browser can't bend their backdrop itself. False until mounted. */
+export function useWebGLGlass() {
+  const [value, setValue] = useState(false);
+  useEffect(() => {
+    if (supportsBackdropSvgFilters()) return;
+    const gl = document.createElement("canvas").getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    setValue(!!gl);
+  }, []);
+  return value;
 }
 
 // Red and green hold how far (and which way) each point looks outwards,

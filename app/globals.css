@@ -205,6 +205,13 @@ html.has-custom-cursor button {
 #contact[data-glass-lens="on"] .glass-panel {
   backdrop-filter: url(#contact-glass-lens) blur(1.6px);
 }
+/* Elsewhere the glass is drawn in WebGL, inside the panel (ContactGlass),
+   which needs the panel to be its own stacking context. */
+#contact[data-glass="webgl"] .glass-panel {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
+}
 /* Contact's card sits on a wall of heavy black type, so it gets a thicker
    milk than the other panels to keep its labels readable. */
 #contact .glass-panel {

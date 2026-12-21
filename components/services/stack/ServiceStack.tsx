@@ -6,7 +6,7 @@ import { lenisState } from "@/lib/lenisState";
 import { useMediaQuery, useReducedMotion } from "@/lib/useMediaQuery";
 import type { ServiceClusterData } from "../servicesData";
 import ServiceCard from "./ServiceCard";
-import GlassLensFilter from "@/components/ui/GlassLensFilter";
+import GlassLensFilter, { useWebGLGlass } from "@/components/ui/GlassLensFilter";
 import { SERVICE_DEMOS } from "./demos";
 import "./stack.css";
 
@@ -43,6 +43,7 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
   const [inView, setInView] = useState(false);
   const reducedMotion = useReducedMotion();
   const compact = useMediaQuery(COMPACT_QUERY);
+  const webglGlass = useWebGLGlass();
 
   const getFirstCard = useCallback(() => cardRefs.current[0] ?? null, []);
   const getRoot = useCallback(() => rootRef.current, []);
@@ -136,7 +137,10 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
           const prevCard = cardRefs.current[i - 1];
           const prevShade = shadeRefs.current[i - 1];
           if (i > 0 && prevCard && prevShade) {
-            const prevContent = Array.from(prevCard.children).filter((el) => el !== prevShade);
+            // Its WebGL glass (ServiceGlass) is the shell: it stays.
+            const prevContent = Array.from(prevCard.children).filter(
+              (el) => el !== prevShade && el.tagName !== "CANVAS",
+            );
             // Once the new card has docked, the previous one is covered but
             // for a shaded strip: its backdrop filter goes (stack.css), so
             // the cards docked underneath don't each keep recomputing one.
@@ -248,6 +252,7 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
     <div
       ref={rootRef}
       className="svc-stack mx-auto max-w-[1320px] px-3 sm:px-6 lg:px-10"
+      data-glass={webglGlass ? "webgl" : undefined}
       style={{ "--last": clusters.length - 1 } as CSSProperties}
     >
       <GlassLensFilter id="svc-glass-lens" getCard={getFirstCard} getRoot={getRoot} />
@@ -278,6 +283,7 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
             shadeRef={(el) => {
               shadeRefs.current[i] = el;
             }}
+            webglGlass={webglGlass}
           />
           <div
             ref={(el) => {
