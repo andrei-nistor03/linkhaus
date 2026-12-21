@@ -130,13 +130,16 @@ export default function Hero() {
         {/* svh, not vh/lvh: the always-visible height (toolbar shown), so the
             scene and scroll cue fit on screen from the start and stay put
             when the toolbar hides. */}
-        <div className="absolute inset-x-0 top-0 h-[calc(var(--svh)*100)]">
+        <div data-hero-frame className="absolute inset-x-0 top-0 h-[calc(var(--svh)*100)]">
           {/* Phones: the house's size follows the canvas's width (the camera
               keeps its horizontal view in portrait), so the canvas runs well
               past the screen's sides to make it bigger, and sits a little
               high so the house is centred above the middle, clear of the
-              scroll cue. */}
-          <div className="absolute -inset-x-[36%] -top-[12%] bottom-0 md:inset-0">
+              scroll cue. Its bottom runs on to the bottom of the pinned
+              screen (lvh): the camera still frames the scene for this box
+              (CameraRig), and the strip a phone's toolbar uncovers as it
+              hides shows the rest of the scene, not a cut-off edge. */}
+          <div className="absolute -inset-x-[36%] -top-[12%] bottom-[calc((var(--svh)-var(--lvh))*100)] md:inset-x-0 md:top-0">
             <SceneErrorBoundary fallback={<div className="absolute inset-0" />}>
               <HeroScene />
             </SceneErrorBoundary>
