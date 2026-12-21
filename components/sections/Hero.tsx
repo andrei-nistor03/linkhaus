@@ -9,7 +9,13 @@ import SceneErrorBoundary from "@/components/three/SceneErrorBoundary";
 import HalftoneBackground from "@/components/hero/HalftoneBackground";
 import { INTRO_COMPLETE_EVENT } from "@/components/layout/Preloader";
 
-const HeroScene = dynamic(() => import("@/components/three/HeroScene"), {
+const loadHeroScene = () => import("@/components/three/HeroScene");
+// The preloader can't finish until this chunk (three.js and the scene) has
+// loaded, so start fetching it as soon as this module runs on the client,
+// not once hydration reaches the Hero and renders it.
+if (typeof window !== "undefined") loadHeroScene().catch(() => undefined);
+
+const HeroScene = dynamic(loadHeroScene, {
   ssr: false,
   loading: () => null,
 });

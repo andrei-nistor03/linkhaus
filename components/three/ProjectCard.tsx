@@ -33,6 +33,9 @@ const CORNER_RADIUS = 0.017;
 // How far a hovered card lifts towards the viewer, as a fraction of the
 // column height. Its real shadow (see CardShadows) slides away accordingly.
 const HOVER_LIFT = 0.045;
+// Widest card, in device pixels, that still gets the 720p video (1280px
+// wide): a little upscaling of a moving screen recording doesn't show.
+const MEDIUM_VIDEO_MAX_PX = 1400;
 
 const bendPoint: BendPoint = { y: 0, z: 0, amount: 0 };
 
@@ -52,8 +55,15 @@ export default function ProjectCard({
   reducedMotion,
 }: ProjectCardProps) {
   const gl = useThree((s) => s.gl);
+  const dpr = useThree((s) => s.viewport.dpr);
   const thumbnail = (mobileMedia && project.thumbnailMobile) || project.thumbnail;
-  const video = (mobileMedia && project.videoMobile) || project.video;
+  // Phones: the 480p file. Elsewhere, by how many device pixels the card
+  // actually spans: 720p covers most laptops and tablets, and only large or
+  // high-density screens need the 1080p one.
+  const video =
+    (mobileMedia && project.videoMobile) ||
+    (metrics.width * dpr <= MEDIUM_VIDEO_MAX_PX && project.videoMedium) ||
+    project.video;
 
   const material = useMemo(
     () => createProjectCardMaterial(project.accent, clip),
@@ -230,6 +240,19 @@ export default function ProjectCard({
     // Only the card closest to the center plays, so there's never more than
     // one video running.
     const shouldPlay = autoplay ? galleryState.activeIndex === index : hovered;
+    // A card more than one away from the active one won't play again soon:
+    // free its decoder and buffers now, rather than when the whole canvas
+    // leaves, so a fast scroll never holds every video at once. The
+    // neighbours keep theirs, so scrolling back by one resumes instantly.
+    if (
+      !shouldPlay &&
+      videoEl.current &&
+      Math.abs(galleryState.activeIndex - index) > 1 &&
+      u.uVideoMix.value < 0.01
+    ) {
+      releaseVideo();
+      return;
+    }
     if (shouldPlay) ensureVideo();
 
     const el = videoEl.current;

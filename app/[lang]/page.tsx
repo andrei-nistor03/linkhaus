@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { preload } from "react-dom";
 import Preloader from "@/components/layout/Preloader";
 import Nav from "@/components/layout/Nav";
 import CustomCursor from "@/components/layout/CustomCursor";
@@ -16,6 +17,14 @@ import { buildJsonLd } from "@/lib/structuredData";
 export default async function Home({ params }: { params: Promise<{ lang: string }> }) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
+
+  // The preloader waits on the hero's model and texture. Hinted in <head>,
+  // they download alongside the scripts instead of after hydration and the
+  // scene chunk. crossOrigin matches how three's loaders fetch them, so the
+  // browser reuses these responses.
+  preload("/models/linkhaus_walls.glb", { as: "fetch", crossOrigin: "anonymous" });
+  preload("/textures/wall-concrete.jpg", { as: "image", crossOrigin: "anonymous" });
+
   const jsonLd = buildJsonLd(lang, getDictionary(lang));
 
   return (

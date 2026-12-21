@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { gsap, registerGsap } from "@/lib/gsap";
 
 // Contact's backdrop: the headline itself, one oversized Thunder row per
@@ -31,9 +31,12 @@ import { gsap, registerGsap } from "@/lib/gsap";
 const ROWS = 9;
 const CENTER = Math.floor(ROWS / 2);
 
-// Copies of each line per row: enough that the track always covers the
-// viewport, even for a one-word line.
-const COPIES = 8;
+// Copies of each line per row, before the rows are measured. Once they are,
+// each row gets just enough to cover the stage while sliding by one repeat
+// (usually two or three): every copy widens the row's GPU layer, and with
+// a fixed eight, a phone at 3x held several thousand px of layer per row.
+const INITIAL_COPIES = 4;
+const MAX_COPIES = 12;
 // Drift speed, in row-heights (em) per second.
 const DRIFT_EM = 0.32;
 // Extra row speed per px/s of scroll speed (either direction).
@@ -80,6 +83,7 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
   const n = lines.length;
   // Which line each row shows: the centre row gets the middle line.
   const lineOf = (i: number) => (((i - CENTER + middle) % n) + n) % n;
+  const [copies, setCopies] = useState<number[]>(() => Array(ROWS).fill(INITIAL_COPIES));
 
   useEffect(() => {
     registerGsap();
@@ -96,6 +100,7 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
     let units100 = units0;
     let fontPx = 100;
     let appliedCntr = 0;
+    let visible = tracks.map(() => true);
 
     const widths = () => tracks.map((t) => (t.firstElementChild as HTMLElement | null)?.offsetWidth || 1);
     const measure = () => {
@@ -110,12 +115,36 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
       }
       root.style.fontVariationSettings = current;
       fontPx = parseFloat(getComputedStyle(root).fontSize) || 100;
+
+      // A row slides by up to one repeat, so it needs the stage's width plus
+      // one repeat, at the narrower of its two contrast widths, plus one
+      // spare for the lean.
+      const stageWidth = root.clientWidth;
+      const needed = tracks.map((_, i) =>
+        Math.min(MAX_COPIES, Math.ceil(stageWidth / Math.max(1, Math.min(units0[i], units100[i]))) + 2),
+      );
+      setCopies((prev) => (prev.every((c, i) => c === (needed[i] ?? c)) ? prev : prev.map((c, i) => needed[i] ?? c)));
+
+      // Rows the stage clips away entirely (desktop shows three of nine)
+      // aren't moved and get no GPU layer of their own.
+      const stageHeight = root.clientHeight;
+      visible = tracks.map((t) => {
+        const row = t.parentElement?.parentElement;
+        if (!row) return true;
+        return row.offsetTop < stageHeight && row.offsetTop + row.offsetHeight > 0;
+      });
+      if (!reducedMotion) {
+        tracks.forEach((t, i) => {
+          t.style.willChange = visible[i] ? "transform" : "";
+        });
+      }
     };
     const unitAt = (i: number) => units0[i] + (units100[i] - units0[i]) * (appliedCntr / 100);
 
     let skew = 0;
     const place = () => {
       tracks.forEach((t, i) => {
+        if (!visible[i]) return;
         const frac = phases[i] - Math.floor(phases[i]);
         const x = -frac * unitAt(i);
         const lean = skew ? ` skewX(${(-dirs[i] * skew).toFixed(2)}deg)` : "";
@@ -215,7 +244,10 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
       visibility.disconnect();
       resizeObserver.disconnect();
       root.style.fontVariationSettings = "";
-      tracks.forEach((t) => (t.style.transform = ""));
+      tracks.forEach((t) => {
+        t.style.transform = "";
+        t.style.willChange = "";
+      });
     };
   }, [lines, reducedMotion, isTouch, hoverRef, focusRef, impulseRef]);
 
@@ -237,10 +269,10 @@ export default function TypeRows({ lines, hoverRef, focusRef, impulseRef, reduce
                 ref={(el) => {
                   trackRefs.current[i] = el;
                 }}
+                // will-change is set by the effect, on visible rows only.
                 className={`flex w-max whitespace-nowrap ${accent ? "text-accent-violet" : "text-ink"}`}
-                style={{ willChange: "transform" }}
               >
-                {Array.from({ length: COPIES }, (_, k) => (
+                {Array.from({ length: copies[i] }, (_, k) => (
                   <span key={k} className="flex shrink-0 items-center">
                     <span>{line}</span>
                     <Asterisk className={`mx-[0.3em] h-[0.3em] w-[0.3em] shrink-0 ${accent ? "text-ink" : "text-accent-violet"}`} />

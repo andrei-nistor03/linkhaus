@@ -225,6 +225,15 @@ html.has-custom-cursor button {
     inset 0 0 10px 1px rgba(255, 255, 255, 0.85),
     0 6px 20px -10px rgba(60, 35, 130, 0.25);
 }
+/* Touch devices: the rows behind move every frame, so the blur would be
+   recomputed every frame too. A thicker milk keeps the text as readable. */
+@media (pointer: coarse) {
+  .glass-pill {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.93), rgba(255, 255, 255, 0.84));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 
 /* Contact's headline rows: faded at the sides. */
 .type-rows-mask {

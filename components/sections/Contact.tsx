@@ -196,9 +196,12 @@ export default function Contact() {
             reducedMotion={reducedMotion}
             isTouch={isTouch}
           />
-          {/* Film grain over the type, under the glass, for print-like depth. */}
+          {/* Film grain over the type, under the glass, for print-like depth.
+              Touch devices skip the multiply: blending over rows that move
+              every frame redoes the blend every frame, and at 7% the plain
+              grain looks much the same. */}
           <div
-            className="pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-multiply"
+            className="pointer-events-none absolute inset-0 opacity-[0.07] [@media(pointer:fine)]:mix-blend-multiply"
             aria-hidden="true"
             style={{ backgroundImage: GRAIN }}
           />

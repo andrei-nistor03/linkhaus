@@ -136,6 +136,14 @@
 .svc-stack[data-glass-lens="on"] .svc-card {
   backdrop-filter: url(#svc-glass-lens) blur(1.6px);
 }
+/* Fully covered by the next card (ServiceStack): only a strip under the
+   shade still shows, so its glass is dropped rather than recomputed under
+   every card stacked on top of it. */
+.svc-stack .svc-card.svc-covered,
+.svc-stack[data-glass-lens="on"] .svc-card.svc-covered {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 @media (min-width: 640px) {
   .svc-card {
     padding: 22px;

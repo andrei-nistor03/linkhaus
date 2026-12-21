@@ -137,6 +137,11 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
           const prevShade = shadeRefs.current[i - 1];
           if (i > 0 && prevCard && prevShade) {
             const prevContent = Array.from(prevCard.children).filter((el) => el !== prevShade);
+            // Once the new card has docked, the previous one is covered but
+            // for a shaded strip: its backdrop filter goes (stack.css), so
+            // the cards docked underneath don't each keep recomputing one.
+            const markCovered = (self: ScrollTrigger) =>
+              prevCard.classList.toggle("svc-covered", self.progress >= 0.999);
             const cover = gsap.timeline({
               scrollTrigger: {
                 trigger: sentinel,
@@ -144,6 +149,10 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
                 end: () => `top ${dockTop()}px`,
                 scrub: true,
                 invalidateOnRefresh: true,
+                onUpdate: markCovered,
+                onRefresh: markCovered,
+                onLeave: markCovered,
+                onEnterBack: markCovered,
               },
             });
             // autoAlpha, not opacity: once faded out the content also gets
@@ -171,6 +180,7 @@ export default function ServiceStack({ clusters, onActive }: ServiceStackProps) 
       cancelled = true;
       ctx?.revert();
       stepTriggers.current = [];
+      cardRefs.current.forEach((card) => card?.classList.remove("svc-covered"));
     };
   }, [clusters, compact, reducedMotion, setStepFor]);
 

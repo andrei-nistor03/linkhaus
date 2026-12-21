@@ -17,7 +17,7 @@ type Status = "idle" | "sending" | "sent" | "error" | "limit";
 const LABEL = "pl-[0.9rem] font-mono-label text-[0.74rem] text-ink sm:text-[0.82rem]";
 // 16px on phones: iOS zooms the page into any smaller field on focus.
 const FIELD =
-  "w-full rounded-[0.9rem] border border-white bg-white/[0.92] px-4 py-3 text-base text-ink shadow-[inset_0_2px_5px_rgba(13,13,13,0.09),inset_0_-1px_0_rgba(255,255,255,0.9),0_1px_0_rgba(255,255,255,0.85)] outline-none backdrop-blur-[10px] transition-[background-color,border-color,box-shadow] duration-300 ease-art placeholder:text-ink/45 focus:border-ink/30 focus:bg-white focus:shadow-[inset_0_2px_6px_rgba(13,13,13,0.12),inset_0_-1px_0_rgba(255,255,255,0.9),0_0_0_3px_rgba(138,92,255,0.18)] sm:py-3.5 sm:text-base [@media(max-width:639px)_and_(max-height:740px)]:py-2.5";
+  "w-full rounded-[0.9rem] border border-white bg-white/[0.92] px-4 py-3 text-base text-ink shadow-[inset_0_2px_5px_rgba(13,13,13,0.09),inset_0_-1px_0_rgba(255,255,255,0.9),0_1px_0_rgba(255,255,255,0.85)] outline-none transition-[background-color,border-color,box-shadow] duration-300 ease-art placeholder:text-ink/45 focus:border-ink/30 focus:bg-white focus:shadow-[inset_0_2px_6px_rgba(13,13,13,0.12),inset_0_-1px_0_rgba(255,255,255,0.9),0_0_0_3px_rgba(138,92,255,0.18)] sm:py-3.5 sm:text-base [@media(max-width:639px)_and_(max-height:740px)]:py-2.5";
 
 interface ContactFormProps {
   ref: React.Ref<HTMLDivElement>;
